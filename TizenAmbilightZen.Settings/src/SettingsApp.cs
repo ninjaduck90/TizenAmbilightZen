@@ -142,7 +142,7 @@ namespace TizenAmbilight.Settings
                 GoTo(k);
                 switch (it.Kind)
                 {
-                    case ItemKind.Ip: Open(new IpPopup(_model, it, Changed)); break;
+                    case ItemKind.Ip: Open(new IpPopup(_model, it, () => { Changed(); RestartService(); })); break;
                     case ItemKind.Number: Open(new NumberPopup(_model, it, Changed)); break;
                     case ItemKind.Choice: Open(new ChoicePopup(_model, it, Changed)); break;
                 }
@@ -356,7 +356,7 @@ namespace TizenAmbilight.Settings
                     Changed();
                     break;
                 case ItemKind.Number: Open(new NumberPopup(_model, it, Changed)); break;
-                case ItemKind.Ip: Open(new IpPopup(_model, it, Changed)); break;
+                case ItemKind.Ip: Open(new IpPopup(_model, it, () => { Changed(); RestartService(); })); break;
                 case ItemKind.Choice: Open(new ChoicePopup(_model, it, Changed)); break;
                 case ItemKind.Action:
                     if (it.Key.StartsWith("_profile:", StringComparison.Ordinal))
@@ -378,6 +378,12 @@ namespace TizenAmbilight.Settings
                             Open(new ConfirmPopup("Import from TizenAmbilight",
                                 "No settings of the original app were found. It must still be installed and signed " +
                                 "with the same certificate as TizenAmbilightZen.", "OK", () => { }));
+                        break;
+                    }
+                    if (it.Key == "_restart")
+                    {
+                        RestartService();
+                        Refresh();
                         break;
                     }
                     if (it.Key == "_reset")
@@ -417,6 +423,7 @@ namespace TizenAmbilight.Settings
         void Tick()
         {
             Heartbeat();
+            RelaunchIfDue();
             // the service publishes defaults.json when it starts; pick it up if it was not there yet
             if (!_defaultsSeen && File.Exists(Path.Combine(_dataDir, UserSettings.DefaultsFileName)))
             {
@@ -481,6 +488,37 @@ namespace TizenAmbilight.Settings
 
         /// <summary>The service starts on boot; start it here too, so a fresh install or a crash does not
         /// leave the settings with nothing to apply them.</summary>
+        // ================================================================ service restart
+        // The app cannot kill the service (that needs a platform privilege), so it asks: it writes
+        // restart-request, the service exits within about a second, and the app launches it again.
+        // Two launches, 3 s and 7 s later: launching a service that still runs does nothing, so the
+        // second one covers a slow exit.
+        DateTime _relaunch1 = DateTime.MaxValue, _relaunch2 = DateTime.MaxValue;
+
+        void RestartService()
+        {
+            try
+            {
+                UserSettings.WriteText(Path.Combine(_dataDir, UserSettings.RestartFileName),
+                                       DateTime.UtcNow.ToString("o"));
+            }
+            catch (Exception e)
+            {
+                Tizen.Log.Warn("AMBSET", "restart request: " + e.Message);
+                return;
+            }
+            _model.RestartingUntilUtc = DateTime.UtcNow.AddSeconds(10);
+            _relaunch1 = DateTime.UtcNow.AddSeconds(3);
+            _relaunch2 = DateTime.UtcNow.AddSeconds(7);
+        }
+
+        void RelaunchIfDue()
+        {
+            DateTime now = DateTime.UtcNow;
+            if (now >= _relaunch1) { _relaunch1 = DateTime.MaxValue; LaunchService(); }
+            if (now >= _relaunch2) { _relaunch2 = DateTime.MaxValue; LaunchService(); }
+        }
+
         static void LaunchService()
         {
             try

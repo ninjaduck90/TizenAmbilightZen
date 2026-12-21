@@ -209,6 +209,31 @@ namespace TizenAmbilight
             catch { return ""; }
         }
 
+        /// <summary>The settings app asked for a restart after this process started. Comparing with
+        /// the start time (rather than relying on deleting the file) means a leftover request can
+        /// never make the service restart over and over.</summary>
+        static bool RestartRequested()
+        {
+            try
+            {
+                string p = System.IO.Path.Combine(LinkDir, UserSettings.RestartFileName);
+                return System.IO.File.Exists(p) && System.IO.File.GetLastWriteTimeUtc(p) > ProcessStartUtc;
+            }
+            catch { return false; }
+        }
+
+        /// <summary>Blank the strip, keep the log, exit. The settings app starts the service again a
+        /// few seconds later, and the new process reads every setting fresh.</summary>
+        static void RestartForSettingsApp()
+        {
+            L("restart requested by the settings app: exiting, the app starts the service again");
+            try { System.IO.File.Delete(System.IO.Path.Combine(LinkDir, UserSettings.RestartFileName)); } catch { }
+            try { OnShutdown(); } catch { }
+            try { FlushLog(); } catch { }
+            Thread.Sleep(300);                      // let the blackout datagram leave
+            Environment.Exit(0);
+        }
+
         static void IoWorker(Config cfg)
         {
             var swSettings = Stopwatch.StartNew();
@@ -255,6 +280,7 @@ namespace TizenAmbilight
                         string sig = SettingsSignature();
                         if (sig != settingsSig) { settingsSig = sig; Interlocked.Exchange(ref _settingsDirty, 1); }
                         _uiHeartbeat = UserSettings.ReadHeartbeat(HeartbeatPath, DateTime.UtcNow);
+                        if (RestartRequested()) RestartForSettingsApp();
                     }
                     if (cfg.HasControl && swCtrl.ElapsedMilliseconds >= ControlPollMs)
                     {

@@ -6,7 +6,13 @@ identifier.
 
 ## [1.2.3] - 2026-12-21
 
+### Added
+- "Restart Service" on the General page of the settings app: the service stops, the app starts it
+  again, and it reads every setting fresh. Changing the WLED IP address does this by itself.
+
 ### Fixed
+- The test pattern list (and any long choice list) had more entries than its dark panel; the panel
+  now grows with the list.
 - A WLED address (or any setting) saved while the service was still starting was never applied
   until the TV was restarted: the service took its "already seen" mark of settings.json only after
   its startup checks, so a change made in between counted as already applied. It now re-reads the

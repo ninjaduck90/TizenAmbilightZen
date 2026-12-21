@@ -126,17 +126,25 @@ namespace TizenAmbilight.Settings
         public readonly View Root;
         protected readonly View Panel;
 
-        protected Popup(string title)
+        /// <summary>The panel's real height: <see cref="H"/> unless a popup needs more room.</summary>
+        protected readonly float PanelH;
+
+        protected Popup(string title) : this(title, H) { }
+
+        /// <param name="height">Panel height; a taller panel stays centred on the screen.</param>
+        protected Popup(string title, float height)
         {
+            PanelH = Math.Max(H, Math.Min(1000, height));
+            float y = PanelH > H ? (1080 - PanelH) / 2 : Y;
             Root = Theme.Box(0, 0, 1920, 1080, 0x000000, 0, 0.55f);
-            Panel = Theme.Box(X, Y, W, H, Theme.Popup, 20);
+            Panel = Theme.Box(X, y, W, PanelH, Theme.Popup, 20);
             Root.Add(Panel);
             Panel.Add(Theme.Label(title, 34, Theme.TextPrimary, 60, 30, W - 120, 56));
         }
 
         protected void Hint(string text)
         {
-            Panel.Add(Theme.Label(text, 24, Theme.TextSecondary, 60, H - 76, W - 120, 44, HorizontalAlignment.Center));
+            Panel.Add(Theme.Label(text, 24, Theme.TextSecondary, 60, PanelH - 76, W - 120, 44, HorizontalAlignment.Center));
         }
 
         /// <summary>Handle a key; return false to close.</summary>
@@ -355,7 +363,8 @@ namespace TizenAmbilight.Settings
         int _sel;
         const float RowH = 84, RowY = 110;
 
-        public ChoicePopup(SettingsModel m, SettingItem it, Action changed) : base(it.Title)
+        // The panel grows with the list: the test pattern list has 8 entries and ran past the fixed panel.
+        public ChoicePopup(SettingsModel m, SettingItem it, Action changed) : base(it.Title, RowY + it.Choices.Length * RowH + 30)
         {
             _m = m; _it = it; _changed = changed;
             _sel = Math.Max(0, Array.IndexOf(it.Choices, m.GetString(it)));

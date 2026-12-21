@@ -40,6 +40,9 @@ namespace TizenAmbilight
         public const string StatusFileName = "status.json";
         public const string ErrorFileName = "service-error.txt";
         public const string DefaultsFileName = "defaults.json";
+        /// <summary>Written by the settings app to ask the service to restart. The service exits when the
+        /// file is newer than its own start; the settings app then launches it again.</summary>
+        public const string RestartFileName = "restart-request";
         public const string HeartbeatOpen = "open";
         public const string HeartbeatTest = "test";
         public const string HeartbeatSmooth = "smooth:";   // + pattern number, see Ambilight.SendSmoothTest

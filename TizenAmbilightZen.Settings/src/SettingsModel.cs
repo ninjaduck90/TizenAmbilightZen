@@ -62,6 +62,8 @@ namespace TizenAmbilight.Settings
         /// <summary>The service's last startup error (service-error.txt) while it is not reporting.</summary>
         public string ServiceError;
         public DateTime OpenedUtc = DateTime.UtcNow;
+        /// <summary>Set by the app when it asked the service to restart: the status says so meanwhile.</summary>
+        public DateTime RestartingUntilUtc = DateTime.MinValue;
 
         /// <param name="dataDir">Directory holding settings.json (shared with the service).</param>
         /// <param name="defaultsPath">The service's bundled config (defaults.json, published by the
@@ -406,6 +408,7 @@ namespace TizenAmbilight.Settings
 
         string StatusText()
         {
+            if (DateTime.UtcNow < RestartingUntilUtc) return "Restarting the Ambilight service...";
             if (!StatusFresh && !string.IsNullOrEmpty(ServiceError))
                 return "The Ambilight service failed to start: " + ServiceError +
                        ". Try Reset Settings, then turn the TV off and on.";
@@ -450,6 +453,12 @@ namespace TizenAmbilight.Settings
             {
                 Key = "_status", Title = "Status", Kind = ItemKind.Info, Info = m => m.StatusText(),
                 Help = "What the Ambilight service is doing right now."
+            });
+            general.Items.Add(new SettingItem
+            {
+                Key = "_restart", Title = "Restart Service", Kind = ItemKind.Action,
+                Help = "Stops the Ambilight service and starts it again, so it reads every setting fresh. " +
+                       "Happens by itself when you change the WLED IP address."
             });
             general.Items.Add(new SettingItem
             {
