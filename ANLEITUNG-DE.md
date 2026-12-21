@@ -12,6 +12,9 @@ basiert. Diese Version von [ninjaduck90](https://github.com/ninjaduck90) ergänz
 * YouTube, Jellyfin, Gaming (ganzes Bild) laufen über den Vollbild-Pfad.
 * IP, Port, LED-Anzahl, LEDs pro Seite, Start und Richtung sind in der Settings-App änderbar.
 
+> **Hinweis:** Die Änderungen dieses Forks sind „vibecoded“, also mit KI-Unterstützung (Claude)
+> entstanden und von ninjaduck90 auf dem eigenen Fernseher getestet. Nutzung auf eigenes Risiko.
+
 ## 0. Eigene Startwerte
 
 `TizenAmbilight/config.example.json` nach `TizenAmbilight/config.json` kopieren und mindestens

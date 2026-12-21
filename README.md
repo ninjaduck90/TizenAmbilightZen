@@ -27,6 +27,11 @@
 * **Smoothing test page** (*Glättungs-Test*) with moving test patterns on the strip that keep running
   while you change values on the other pages.
 
+> [!NOTE]
+> **Vibecoded.** The changes in this fork were written with AI assistance (Claude). The ideas, tuning
+> and every test on a real Samsung TV with a WLED COB strip are ninjaduck90's, but the code was
+> not reviewed line by line by a professional developer. Use at your own risk.
+
 The package ids (`dev.ritwickverma.*`) are kept on purpose, so this build updates an existing install.
 
 ---
@@ -465,7 +470,8 @@ anything, and use it to report vulnerabilities.
 * **Fork:** [dulfer/TizenAmbilight](https://github.com/dulfer/TizenAmbilight) by Dirk Dulfer: S95B /
   Tizen 6.5 hardware sampler path, DRM playback and the on-TV Settings app.
 * **This fork:** [ninjaduck90](https://github.com/ninjaduck90): calm streaming mode, presets, per-zone
-  glide, colour correction and the smoothing test page (see [What this fork adds](#what-this-fork-adds)).
+  glide, colour correction and the smoothing test page (see [What this fork adds](#what-this-fork-adds)),
+  vibecoded with Claude and tested on the TV by ninjaduck90.
 
 The ambilight idea, the DRGB protocol and much hard-won practical detail come from
 [Hyperion](https://github.com/hyperion-project/hyperion.ng), [HyperHDR](https://github.com/awawa-dev/HyperHDR)
