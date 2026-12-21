@@ -7,7 +7,7 @@ Build (needs .NET 8 SDK only; `Tizen.NET.Sdk/1.1.9` restored from NuGet, no Tize
 ```bash
 dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
 ```
-Output: `TizenAmbilightZen/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-1.2.1.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
+Output: `TizenAmbilightZen/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-1.2.2.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
 Settings: `TizenAmbilightZen/config.json` (gitignored, holds LAN addresses) is bundled as `res/config.json`; without it the committed template `config.example.json` ships instead. Local settings may select the S95B sampler; never overwrite them with the template or commit them.
 
 Helpers (host side, plain `python3`, stdlib only):

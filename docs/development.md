@@ -80,8 +80,8 @@ for the S95B and needs no full SDK.
 
    ```bash
    cd TizenAmbilightZen/bin/Release/tizen90
-   tizen package -t tpk -s <your-profile> -- dev.ninjaduck90.TizenAmbilightZen-1.2.1.tpk
-   tizen install -n dev.ninjaduck90.TizenAmbilightZen-1.2.1.tpk -t <device-name>
+   tizen package -t tpk -s <your-profile> -- dev.ninjaduck90.TizenAmbilightZen-1.2.2.tpk
+   tizen install -n dev.ninjaduck90.TizenAmbilightZen-1.2.2.tpk -t <device-name>
    ```
 
    Read [Updating safely](../README.md#updating-safely) before installing over a running copy.

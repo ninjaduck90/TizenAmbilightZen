@@ -238,9 +238,11 @@ namespace TizenAmbilight.Settings
         // streaming: points, still smoothing, scene glide, per-zone threshold, still calm, glitch filter
         // colour: blend, colour, auto brightness, gamma, black level
         // video: still smoothing, scene glide, per-zone threshold, still calm
+        // streaming colour: blend, colour (the sampler has few points, so it gets its own blend)
         static Dictionary<string, object> P(int points, double still, double glide, double cut, int calm, int glitch,
                                             double blend, double colour, int autoBright, double gamma, double black,
-                                            double vStill, double vGlide, double vCut, int vCalm)
+                                            double vStill, double vGlide, double vCut, int vCalm,
+                                            double sBlend, double sColour)
         {
             return new Dictionary<string, object>(StringComparer.Ordinal)
             {
@@ -252,6 +254,7 @@ namespace TizenAmbilight.Settings
                 { "gamma", gamma }, { "black", black },
                 { "alpha", vStill }, { "alphaFast", vGlide }, { "videoCut", vCut }, { "videoCalm", (double)vCalm },
                 { "alphaCut", 30.0 }, { "punch", 0.0 }, { "staleMs", 0.0 },
+                { "ppiSpatial", sBlend }, { "ppiSaturation", sColour },
             };
         }
 
@@ -267,25 +270,26 @@ namespace TizenAmbilight.Settings
                     { "ppiZones", 24.0 }, { "ppiAlpha", 0.25 }, { "ppiCutAlpha", 0.75 }, { "ppiAlphaCut", 18.0 },
                     { "ppiDeadband", 0.0 }, { "ppiDespike", 0.0 }, { "ppiPunch", 1.0 },
                     { "videoCalm", 0.0 }, { "staleMs", 6000.0 },
+                    { "ppiSpatial", 0.50 }, { "ppiSaturation", 1.0 },
                 } },
             new Profile { Id = "ruhig", Title = "Calm",
                 Help = "Very calm, soft colours. Streaming: 12 points, smoothing 0.07. Picture: smoothing 0.10, calm 6. Blend 0.50, colour 1.10.",
-                Values = P(12, 0.07, 0.15, 70, 6, 1, 0.50, 1.10, 1, 1.5, 12, 0.10, 0.22, 75, 6) },
+                Values = P(12, 0.07, 0.15, 70, 6, 1, 0.50, 1.10, 1, 1.5, 12, 0.10, 0.22, 75, 6, 0.60, 1.10) },
             new Profile { Id = "ausgewogen", Title = "Balanced",
                 Help = "Calm with stronger colours. 16 points, smoothing 0.09, scene change 0.25, blend 0.35, colour 1.30.",
-                Values = P(16, 0.09, 0.22, 55, 5, 1, 0.35, 1.30, 0, 1.3, 8, 0.12, 0.28, 65, 5) },
+                Values = P(16, 0.09, 0.22, 55, 5, 1, 0.35, 1.30, 0, 1.3, 8, 0.12, 0.28, 65, 5, 0.50, 1.30) },
             new Profile { Id = "lebendig-ruhig", Title = "Lively, calmed",
                 Help = "Reacts like Lively, but without jitter. 16 points, smoothing 0.12, scene change 0.30, threshold 28, calm 6, blend 0.35, colour 1.40.",
-                Values = P(16, 0.12, 0.28, 50, 6, 1, 0.35, 1.40, 0, 1.3, 8, 0.15, 0.32, 60, 5) },
+                Values = P(16, 0.12, 0.28, 50, 6, 1, 0.35, 1.40, 0, 1.3, 8, 0.15, 0.32, 60, 5, 0.45, 1.40) },
             new Profile { Id = "lebendig", Title = "Lively",
                 Help = "Fast and detailed. 20 points, smoothing 0.12, scene change 0.35, threshold 22, calm 3, blend 0.20, colour 1.40.",
-                Values = P(20, 0.12, 0.33, 40, 3, 1, 0.20, 1.40, 0, 1.3, 8, 0.20, 0.40, 50, 3) },
+                Values = P(20, 0.12, 0.33, 40, 3, 1, 0.20, 1.40, 0, 1.3, 8, 0.20, 0.40, 50, 3, 0.35, 1.40) },
             new Profile { Id = "kraeftig", Title = "Vivid",
                 Help = "Very strong, separate colours with calm movement. 20 points, smoothing 0.12, calm 6, blend 0.15, colour 1.70.",
-                Values = P(20, 0.12, 0.28, 50, 6, 1, 0.15, 1.70, 0, 1.2, 6, 0.15, 0.32, 60, 5) },
+                Values = P(20, 0.12, 0.28, 50, 6, 1, 0.15, 1.70, 0, 1.2, 6, 0.15, 0.32, 60, 5, 0.30, 1.60) },
             new Profile { Id = "maximal", Title = "Maximal",
                 Help = "As fast and colourful as possible, short effects too. 24 points, no glitch filter, blend 0.10, colour 1.70.",
-                Values = P(24, 0.16, 0.45, 30, 2, 0, 0.10, 1.70, 0, 1.2, 6, 0.30, 0.55, 40, 2) },
+                Values = P(24, 0.16, 0.45, 30, 2, 0, 0.10, 1.70, 0, 1.2, 6, 0.30, 0.55, 40, 2, 0.25, 1.60) },
         };
 
         public bool LoadProfile(string id)
@@ -507,7 +511,7 @@ namespace TizenAmbilight.Settings
             });
             cats.Add(layout);
 
-            var picture = new Category { Title = "Picture", Description = "Brightness, colour and how the LEDs follow the picture." };
+            var picture = new Category { Title = "Picture", Description = "HDMI sources (PS5, consoles, set-top boxes) and unprotected apps. Gamma, black level, white balance and yellow correction apply to streaming too." };
             Func<SettingsModel, bool> colByPreset = m => m.GetString(m.Find("colourPreset")) != "0";
             picture.Items.Add(new SettingItem
             {
@@ -533,7 +537,7 @@ namespace TizenAmbilight.Settings
             {
                 Dimmed = colByPreset, Key = "saturation", Title = "Colour", Kind = ItemKind.Number, Min = 0, Max = 2.0, Default = 1.0,
                 Step = 0.05, BigStep = 0.25, Decimals = 2,
-                Help = "Colour intensity of the LEDs. 1.00 matches the picture; up to about 1.40 for a more vivid look."
+                Help = "HDMI only (PS5 and other unprotected sources). Colour intensity of the LEDs. 1.00 matches the picture; up to about 1.40 for a more vivid look. Streaming has its own Streaming Colour."
             });
             picture.Items.Add(new SettingItem
             {
@@ -557,20 +561,20 @@ namespace TizenAmbilight.Settings
                 Key = "videoPreset", Title = "Video Preset", Kind = ItemKind.Choice,
                 Choices = new[] { "0", "1", "2", "3" }, ChoiceLabels = new[] { "Custom", "Film", "Standard", "Gaming" },
                 DefaultChoice = "0",
-                Help = "For videos, games and TV. Film is calmer, Gaming reacts fastest. Custom uses Response Speed below."
+                Help = "HDMI only (PS5 and other unprotected sources). Film is calmer, Gaming reacts fastest. Custom uses Response Speed below."
             });
             picture.Items.Add(new SettingItem
             {
                 Dimmed = m => m.GetString(m.Find("videoPreset")) != "0",
                 Key = "alpha", Title = "Response Speed", Kind = ItemKind.Number, Min = 0.02, Max = 1.0, Default = 0.25,
                 Step = 0.01, BigStep = 0.1, Decimals = 2,
-                Help = "How quickly the LEDs follow the picture. Lower is smoother; scene cuts always react fast."
+                Help = "HDMI only (PS5 and other unprotected sources). How quickly the LEDs follow the picture. Lower is smoother; scene cuts always react fast."
             });
             picture.Items.Add(new SettingItem
             {
                 Dimmed = colByPreset, Key = "spatial", Title = "Colour Blend", Kind = ItemKind.Number, Min = 0, Max = 1.0, Default = 0.5,
                 Step = 0.05, BigStep = 0.25, Decimals = 2, ZeroLabel = "Off",
-                Help = "Blends neighbouring zones into one soft halo. Lower keeps separate colours (red left, blue right) apart and more vivid."
+                Help = "HDMI only (one zone per LED). Blends neighbouring zones into one soft halo. Lower keeps separate colours (red left, blue right) apart and more vivid. Streaming has its own Streaming Colour Blend."
             });
             picture.Items.Add(new SettingItem
             {
@@ -583,14 +587,14 @@ namespace TizenAmbilight.Settings
                 Dimmed = m => m.GetString(m.Find("videoPreset")) != "0",
                 Key = "videoCalm", Title = "Still Picture Calm", Kind = ItemKind.Number, Min = 0, Max = 40, Default = 3,
                 Step = 1, BigStep = 5, ZeroLabel = "Off",
-                Help = "Videos, games and TV: ignores tiny changes up to this size, so a still picture stays still. 3 to 6."
+                Help = "HDMI only (PS5 and other unprotected sources): ignores tiny changes up to this size, so a still picture stays still. 3 to 6."
             });
             picture.Items.Add(new SettingItem
             {
                 Dimmed = m => m.GetString(m.Find("videoPreset")) != "0",
                 Key = "videoCut", Title = "Scene Cut Threshold", Kind = ItemKind.Number, Min = 0, Max = 255, Default = 40,
                 Step = 2, BigStep = 20,
-                Help = "Videos, games and TV: how much one zone must change to follow quickly. Higher is calmer."
+                Help = "HDMI only (PS5 and other unprotected sources): how much one zone must change to follow quickly. Higher is calmer."
             });
             picture.Items.Add(new SettingItem
             {
@@ -616,7 +620,7 @@ namespace TizenAmbilight.Settings
             });
             cats.Add(picture);
 
-            var stream = new Category { Title = "Streaming", Description = "Netflix, Disney+ and other protected apps, where only a few points can be measured." };
+            var stream = new Category { Title = "Streaming", Description = "Only protected (DRM) apps like Netflix and Disney+, where the TV allows just a few measuring points. No effect on HDMI or the PS5." };
             Func<SettingsModel, bool> ppiByPreset = m => m.GetString(m.Find("ppiPreset")) != "0";
             stream.Items.Add(new SettingItem
             {
@@ -659,6 +663,20 @@ namespace TizenAmbilight.Settings
                 Step = 2, BigStep = 20, Unit = "", 
                 Help = "How much one spot must change to count as new (a scene cut or a streak along the edge); it then glides in at Scene Change Speed. Lower catches more; 200 means never."
             });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "ppiSaturation", Title = "Streaming Colour", Kind = ItemKind.Number, Min = 0, Max = 2.0, Default = 1.0,
+                Step = 0.05, BigStep = 0.25, Decimals = 2,
+                Help = "Colour intensity for protected apps only. 1.00 shows the measured colours as they are; up to about 1.40 for a more vivid look. " +
+                       "Colour under Picture is for HDMI only."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "ppiSpatial", Title = "Streaming Colour Blend", Kind = ItemKind.Number, Min = 0, Max = 1.0, Default = 0.5,
+                Step = 0.05, BigStep = 0.25, Decimals = 2, ZeroLabel = "Off",
+                Help = "Blends neighbouring points into one soft halo, for protected apps only. With few Sampler Points (12-16) 0.50-0.60 hides the steps between them; " +
+                       "lower keeps colours apart."
+            });
             cats.Add(stream);
 
             var profiles = new Category { Title = "Profiles", Description = "Loads a complete set of values at once. You can fine-tune everything afterwards." };
@@ -670,10 +688,10 @@ namespace TizenAmbilight.Settings
             smooth.Items.Add(new SettingItem
             {
                 Key = SmoothTestKey, Title = "Test Pattern", Kind = ItemKind.Choice, Transient = true, DefaultChoice = "0",
-                Choices = new[] { "0", "1", "2", "3", "4", "5", "6" },
+                Choices = new[] { "0", "1", "2", "3", "4", "5", "6", "7" },
                 ChoiceLabels = new[] { "Off", "Chaser (Picture/PS5)", "Chaser (Streaming)",
                                        "Colour Change + Noise (Picture/PS5)", "Colour Change + Noise (Streaming)", "Chaser, unsmoothed",
-                                       "White / Yellow / Orange (White Balance)" },
+                                       "White / Yellow / Orange (White Balance)", "All Main Colours (2 s each)" },
                 Help = "Chaser: a dot circles the TV; good smoothing pulls a soft tail behind it. " +
                        "Colour Change + Noise: a new colour every 3 s, and the light should stay calm in between. " +
                        "'Streaming' uses Netflix timing. The pattern keeps running on every page until you choose Off here."
@@ -691,7 +709,7 @@ namespace TizenAmbilight.Settings
                 Key = "ppiZones", Title = "Sampler Points",
                 Dimmed = m => m.GetString(m.Find("captureBackend")) == "file", Kind = ItemKind.Number, Min = 4, Max = 73, Default = 24,
                 Step = 1, BigStep = 4,
-                Help = "Points the hardware sampler measures round the screen. More is finer but each updates more slowly."
+                Help = "Streaming (protected apps) only. Points the hardware sampler measures round the screen. More is finer but each updates more slowly. HDMI and the PS5 always use one zone per LED."
             });
             support.Items.Add(new SettingItem
             {

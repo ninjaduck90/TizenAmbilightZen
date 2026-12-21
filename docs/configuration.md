@@ -143,7 +143,8 @@ zone count.
 | `gamma` | `1.5` | manual curve, used when `adaptiveGamma` is `0`. This is the brightness dial. |
 | `gain` | `1.0` | straight multiplier. Above 1 it clips; prefer `gamma`. |
 | `black` | `12` | black crush: zone levels at or below this go to 0 |
-| `saturation` | `1.0` | chroma scale; preserves hue |
+| `saturation` | `1.0` | chroma scale; preserves hue (picture path) |
+| `ppiSaturation` / `ppiSpatial` | `1.0` / `0.5` | colour intensity and neighbour blend on the streaming (DRM sampler) path |
 | `whiteR` / `whiteG` / `whiteB` | `1` / `1` / `1` | per-channel white balance |
 | **Motion** | | |
 | `alpha` | `0.25` | EMA smoothing for small changes (lower = smoother) |

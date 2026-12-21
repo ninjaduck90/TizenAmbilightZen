@@ -60,6 +60,15 @@ namespace TizenAmbilight
                 byte[] c = wc[(int)(t / 3.0) % wc.Length];
                 for (int i = 0; i < n; i++) { raw.R[i] = c[0]; raw.G[i] = c[1]; raw.B[i] = c[2]; }
             }
+            else if (mode == 7)
+            {
+                // all main colours, 2 s each, straight to the strip (white balance / yellow fix check)
+                byte[][] mc = { new byte[] { 255, 0, 0 }, new byte[] { 255, 120, 0 }, new byte[] { 255, 255, 0 },
+                                new byte[] { 0, 255, 0 }, new byte[] { 0, 255, 255 }, new byte[] { 0, 0, 255 },
+                                new byte[] { 255, 0, 255 }, new byte[] { 255, 255, 255 } };
+                byte[] c = mc[(int)(t / 2.0) % mc.Length];
+                for (int i = 0; i < n; i++) { raw.R[i] = c[0]; raw.G[i] = c[1]; raw.B[i] = c[2]; }
+            }
             else if (mode == 3 || mode == 4)
             {
                 // a still picture that changes colour every 3 s, with per-zone flicker like a real picture
@@ -88,7 +97,7 @@ namespace TizenAmbilight
             if (_testOut == null || _testOut.Count != n) { _testOut = new ZoneColors(n); _testOut.CopyFrom(raw); }
 
             int waitMs;
-            if (mode == 5 || mode == 6)
+            if (mode == 5 || mode == 6 || mode == 7)
             {
                 _testOut.CopyFrom(raw);
                 waitMs = 40;

@@ -74,7 +74,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ninjaduck90.TizenAmbilightZen";
         // The app version, shown in the Settings app and reported in telemetry. It MUST equal "v" + the
         // version in both tizen-manifest.xml files (CI checks this). Upstream used build ids up to "v8".
-        public const string Version = "v1.2.1";
+        public const string Version = "v1.2.2";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
@@ -662,6 +662,9 @@ namespace TizenAmbilight
                             zMs = 0;
                             ppiDtSec = (DateTime.UtcNow - _lastPpiFrameUtc).TotalSeconds;
                             PpiDespike(_ppiRaw, ppiDtSec > 2.0, cfg.PpiDespike, cfg.PpiDeadband);
+                            // streaming colour intensity (the plane applies cfg.Saturation in ExtractYuv);
+                            // after the despike so the median filter still sees the measured values
+                            if (cfg.PpiSaturation != 1.0) SaturateZones(_ppiRaw, cfg.PpiSaturation);
                             _lastPpiFrameUtc = DateTime.UtcNow;
                             if (ppiDtSec < 0.005 || ppiDtSec > 2.0) ppiDtSec = 0.04;
                             goto smoothStage;
@@ -1000,7 +1003,7 @@ namespace TizenAmbilight
                     shaped.CopyFrom(smoothed);
                     // blend along the perimeter so adjacent zones merge into one halo instead of
                     // reading as discrete patches (zone order is already the ring, so it wraps)
-                    Colors.SpatialRing(shaped, cfg.Spatial);
+                    Colors.SpatialRing(shaped, ppiDtSec > 0 ? cfg.PpiSpatial : cfg.Spatial);
                     ssw.Stop();
                     double sMs = ssw.Elapsed.TotalMilliseconds;
 

@@ -11,6 +11,16 @@ updates and apply to the LED strip within about a second. The key in `code` is t
 * **Streaming path** (Netflix, Disney+, Prime Video and other DRM apps): the TV hides the picture, so
   the app reads the TV's built-in colour sampler, a few spots round the screen that update slowly.
 
+Which settings belong to which path:
+
+| Applies to | Settings |
+|---|---|
+| **Picture path only** (HDMI, PS5) | Video Preset, Response Speed, Still Picture Calm, Scene Cut Threshold, Colour Style, Colour, Colour Blend, HDR Picture, Ignore Black Bars |
+| **Streaming path only** (DRM apps) | everything on the *Streaming* page, incl. Streaming Colour and Streaming Colour Blend, and *Support → Sampler Points* |
+| **Both paths** | Auto Brightness, Gamma, Black Level, White Balance, Yellow Correction, Update Rate, LED Strip and Layout |
+
+The picture path always uses one zone per LED, so **Sampler Points** has no effect on it.
+
 ## How the pieces fit together
 
 | Layer | What it sets | Where |
@@ -27,15 +37,18 @@ values (and sets the presets to Custom), after which you can fine-tune anything.
 
 ## Profiles
 
-| Profile | Character | Streaming points | Streaming smoothing | Colour blend | Colour |
+| Profile | Character | Streaming points | Streaming smoothing | Colour blend (Picture / Streaming) | Colour (Picture / Streaming) |
 |---|---|---|---|---|---|
-| Original (unchanged) | behaves like the unmodified app: original smoothing, no glitch filter, no still-picture calm, flash on cuts | 24 | 0.25 | 0.50 | natural |
-| Calm | very calm, soft colours | 12 | 0.07 | 0.50 | 1.10 |
-| Balanced | calm with stronger colours | 16 | 0.09 | 0.35 | 1.30 |
-| Lively, calmed | reacts like Lively but without jitter | 16 | 0.12 | 0.35 | 1.40 |
-| Lively | fast and detailed | 20 | 0.12 | 0.20 | 1.40 |
-| Vivid | very strong, separate colours, calm movement | 20 | 0.12 | 0.15 | 1.70 |
-| Maximal | as fast and colourful as possible, short effects too, no glitch filter | 24 | 0.16 | 0.10 | 1.70 |
+| Original (unchanged) | behaves like the unmodified app: original smoothing, no glitch filter, no still-picture calm, flash on cuts | 24 | 0.25 | 0.50 / 0.50 | natural / 1.00 |
+| Calm | very calm, soft colours | 12 | 0.07 | 0.50 / 0.60 | 1.10 / 1.10 |
+| Balanced | calm with stronger colours | 16 | 0.09 | 0.35 / 0.50 | 1.30 / 1.30 |
+| Lively, calmed | reacts like Lively but without jitter | 16 | 0.12 | 0.35 / 0.45 | 1.40 / 1.40 |
+| Lively | fast and detailed | 20 | 0.12 | 0.20 / 0.35 | 1.40 / 1.40 |
+| Vivid | very strong, separate colours, calm movement | 20 | 0.12 | 0.15 / 0.30 | 1.70 / 1.60 |
+| Maximal | as fast and colourful as possible, short effects too, no glitch filter | 24 | 0.16 | 0.10 / 0.25 | 1.70 / 1.60 |
+
+Streaming gets more blend than the picture path because it has only 12-24 measuring points instead
+of one zone per LED.
 
 Fewer streaming points means each point is measured more often (faster, but coarser).
 
@@ -66,7 +79,16 @@ All presets turn the scene-cut flash off. With **Custom**:
 Every zone glides on its own and in floating point (`ppiGlide`), so a change along one edge does not
 move the whole strip and slow fades do not step.
 
+Streaming colour (not part of the Streaming Preset, and not touched by Colour Style):
+
+* **Streaming Colour** (`ppiSaturation`, 0-2, default 1.00): colour intensity of the measured points.
+  Up to about 1.40 for a more vivid look. Before 1.2.2 streaming had no colour setting at all.
+* **Streaming Colour Blend** (`ppiSpatial`, 0-1, default 0.50): mixes neighbouring points into one
+  soft halo. With 12-16 Sampler Points, 0.50-0.60 hides the steps between them.
+
 ## Picture page
+
+Everything here except Auto Brightness, Gamma, Black Level, colour correction and Update Rate applies to the picture path (HDMI, PS5) only.
 
 **Video Preset** (`videoPreset`) for the picture path:
 
@@ -113,6 +135,8 @@ values and watch the effect:
 * **Colour Change + Noise**: a new colour every 3 s with noise in between; the light should stay calm.
 * **Chaser, unsmoothed**: the raw pattern for comparison.
 * **White / Yellow / Orange**: for white balance and yellow correction.
+* **All Main Colours**: red, orange, yellow, green, cyan, blue, magenta and white, 2 s each, to check
+  that the colour correction leaves the other colours alone.
 
 ## LED Strip and LED Layout pages
 

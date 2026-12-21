@@ -25,7 +25,9 @@ namespace TizenAmbilight
             // ---- adaptive temporal + spatial smoothing ----
             public double AlphaCut;     // mean per-channel frame delta above which we react FAST
             public double AlphaFast;    // alpha used for those frames (scene cuts)
-            public double Spatial;      // perimeter neighbour blend, 0 = off
+            public double Spatial;      // perimeter neighbour blend, 0 = off (full picture: HDMI, PS5)
+            public double PpiSpatial;   // the same blend on sampler frames (streaming / DRM)
+            public double PpiSaturation; // colour intensity on sampler frames (streaming / DRM)
             // ---- calm streaming (DRM sampler) mode ----
             public double PpiAlpha;     // smoothing on sampler frames only (lower = calmer)
             public double PpiAlphaCut;  // delta that counts as a scene cut on sampler frames
@@ -428,6 +430,10 @@ namespace TizenAmbilight
             c.Spatial = PrefDouble("spatial", 0.50);
             if (c.Spatial < 0) c.Spatial = 0;
             if (c.Spatial > 1.0) c.Spatial = 1.0;
+            // Streaming has its own blend and colour: the sampler measures only a few points (12-24)
+            // where the full picture has one zone per LED, so it usually wants more blend.
+            c.PpiSpatial = Math.Max(0.0, Math.Min(1.0, PrefDouble("ppiSpatial", 0.50)));
+            c.PpiSaturation = Math.Max(0.0, Math.Min(4.0, PrefDouble("ppiSaturation", 1.0)));
             // Bar detection. Columns (pillarbox) detected real 4:3 content on hardware. Rows
             // (letterbox) default OFF: the video plane is scaled to fill the requested box, so on the
             // reference TV it carried no letterbox rows and the row test only produced false

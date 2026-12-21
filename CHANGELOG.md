@@ -4,6 +4,19 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [1.2.2] - 2026-12-21
+
+### Added
+- Streaming (DRM apps) has its own colour values: **Streaming Colour** (`ppiSaturation`) and
+  **Streaming Colour Blend** (`ppiSpatial`). Until now Colour did not reach the streaming path at all,
+  and Colour Blend was shared with the picture path although the sampler has far fewer points.
+  Profiles set both.
+- Test pattern *All Main Colours* (red, orange, yellow, green, cyan, blue, magenta, white, 2 s each).
+
+### Changed
+- Settings app: every setting that applies to only one path says so (HDMI/PS5 or streaming), and the
+  Streaming page and *Sampler Points* state that they have no effect on HDMI or the PS5.
+
 ## [1.2.1] - 2026-12-21
 
 ### Fixed

@@ -72,6 +72,18 @@ namespace TizenAmbilight
             }
         }
 
+        /// <summary>Streaming colour intensity: the same hue-preserving chroma expansion the full
+        /// picture applies per pixel (VideoPlaneCapture.ApplySaturation), here per sampler zone.</summary>
+        static void SaturateZones(ZoneColors z, double sat)
+        {
+            for (int i = 0; i < z.Count; i++)
+            {
+                int r = z.R[i], g = z.G[i], b = z.B[i];
+                VideoPlaneCapture.ApplySaturation(ref r, ref g, ref b, sat);
+                z.R[i] = (byte)r; z.G[i] = (byte)g; z.B[i] = (byte)b;
+            }
+        }
+
         // ---- glide (streaming and full picture) ----
         // Per zone and in floating point. Per zone, so a local event (a streak along one edge) glides in
         // quickly while the rest of the strip stays calm. Floating point, because a byte EMA with a small
