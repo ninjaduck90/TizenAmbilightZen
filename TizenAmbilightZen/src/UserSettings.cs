@@ -135,6 +135,34 @@ namespace TizenAmbilight
             catch { return false; }
         }
 
+        /// <summary>Keep a self-built package's local start values across an update to a generic build.
+        /// Someone who built the package with their own config.json (WLED address, LED layout, colour
+        /// values) has those values only in defaults.json, not in settings.json. When an update brings a
+        /// config.json without a WLED address (the release build), every value of the old defaults that
+        /// the new ones lack or change, and that the user has not set, is moved into the user layer.
+        /// Only then: a normal update that changes a default must not freeze the old default.
+        /// Returns how many values were carried over (0 = leave settings.json alone).</summary>
+        public static int CarryLocalDefaults(IDictionary<string, object> oldDefaults,
+                                             IDictionary<string, object> newDefaults,
+                                             IDictionary<string, object> user)
+        {
+            if (oldDefaults == null || newDefaults == null || user == null) return 0;
+            object oldIp, newIp;
+            oldDefaults.TryGetValue("wledIp", out oldIp);
+            newDefaults.TryGetValue("wledIp", out newIp);
+            if (!IsIPv4(oldIp as string) || IsIPv4(newIp as string)) return 0;
+            int n = 0;
+            foreach (var kv in oldDefaults)
+            {
+                if (kv.Key.StartsWith("_", StringComparison.Ordinal) || user.ContainsKey(kv.Key)) continue;
+                object nv;
+                if (newDefaults.TryGetValue(kv.Key, out nv) && Equals(nv, kv.Value)) continue;
+                user[kv.Key] = kv.Value;
+                n++;
+            }
+            return n;
+        }
+
         /// <summary>Strict dotted-quad IPv4 (no leading zeros, no hostnames): the WLED target is a
         /// raw UDP address, and a typo must be refused rather than stored.</summary>
         public static bool IsIPv4(string s)

@@ -607,6 +607,20 @@ namespace DecoderSelfTest
                           !UserSettings.IsIPv4("wled.local") && !UserSettings.IsIPv4("1.2.3.4 ") && !UserSettings.IsIPv4(""),
                           "malformed IPv4 refused", "");
 
+                    {
+                        var oldDef = ConfigFile.Parse("{\"_comment\":\"x\",\"wledIp\":\"192.168.1.50\",\"ledCount\":68,\"whiteG\":0.9,\"gamma\":1.5,\"mapReverse\":1}");
+                        var relDef = ConfigFile.Parse("{\"wledIp\":\"\",\"ledCount\":73,\"gamma\":1.5}");
+                        var user = ConfigFile.Parse("{\"mapReverse\":0}");
+                        int carried = UserSettings.CarryLocalDefaults(oldDef, relDef, user);
+                        Check(carried == 3 && (string)user["wledIp"] == "192.168.1.50" && (double)user["ledCount"] == 68 &&
+                              (double)user["whiteG"] == 0.9 && !user.ContainsKey("gamma") && !user.ContainsKey("_comment") &&
+                              (double)user["mapReverse"] == 0,
+                              "update from an own-config build to the release keeps the local start values", "" + carried);
+                        var user2 = ConfigFile.Parse("{}");
+                        var newDef = ConfigFile.Parse("{\"wledIp\":\"192.168.1.50\",\"ledCount\":70}");
+                        Check(UserSettings.CarryLocalDefaults(oldDef, newDef, user2) == 0 && user2.Count == 0,
+                              "a normal update that changes a default does not freeze the old one", "");
+                    }
                     string hb = Path.Combine(data, UserSettings.HeartbeatFileName);
                     Check(UserSettings.ReadHeartbeat(hb, DateTime.UtcNow) == null, "no heartbeat file = settings app closed", "");
                     UserSettings.WriteText(hb, UserSettings.HeartbeatTest);

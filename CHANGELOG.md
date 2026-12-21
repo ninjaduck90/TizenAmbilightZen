@@ -4,6 +4,13 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [Unreleased]
+
+### Fixed
+- Updating from a self-built package (own `config.json` with WLED address and LED layout) to the
+  release build from Apps2Samsung no longer loses those values: the service moves them into
+  `settings.json` before it replaces `defaults.json`.
+
 ## [1.2.2] - 2026-12-21
 
 ### Added

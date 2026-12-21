@@ -220,6 +220,18 @@ namespace TizenAmbilight
                 string dst = System.IO.Path.Combine(LinkDir, UserSettings.DefaultsFileName);
                 string body = System.IO.File.ReadAllText(src);
                 if (System.IO.File.Exists(dst) && System.IO.File.ReadAllText(dst) == body) return;
+                if (System.IO.File.Exists(dst))
+                {
+                    // An update from a self-built package (own config.json) to the release build must
+                    // not lose the owner's WLED address and layout: see UserSettings.CarryLocalDefaults.
+                    var user = UserSettings.Read(UserSettingsPath);
+                    int carried = UserSettings.CarryLocalDefaults(UserSettings.Read(dst), ConfigFile.Parse(body), user);
+                    if (carried > 0)
+                    {
+                        UserSettings.Write(UserSettingsPath, user);
+                        L("kept " + carried + " local start values from the previous build in settings.json");
+                    }
+                }
                 UserSettings.WriteText(dst, body);
             }
             catch (Exception e) { L("defaults.json publish failed: " + e.GetType().Name + ": " + e.Message); }
