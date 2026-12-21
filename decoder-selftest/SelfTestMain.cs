@@ -724,6 +724,14 @@ namespace DecoderSelfTest
                           "a service startup error is shown while the service is not reporting", status.Info(again));
                     again.ServiceError = null;
                     Check(!status.Info(again).Contains("failed"), "no error text without an error file", status.Info(again));
+                    again.StatusFresh = true;
+                    again.Status["wled_configured"] = true; again.Status["output_enabled"] = true; again.Status["power"] = "on";
+                    again.Status["wled_ip"] = "10.0.0.255"; again.Status["send_error"] = "SocketException: Permission denied";
+                    Check(status.Info(again).Contains("Applying") && status.Info(again).Contains("10.0.0.9"),
+                          "a new WLED address is not reported with the old address's error", status.Info(again));
+                    again.Status["wled_ip"] = "10.0.0.9";
+                    Check(status.Info(again).Contains("Cannot reach WLED at 10.0.0.9"), "the send error names the address in use", status.Info(again));
+                    again.StatusFresh = false; again.Status.Clear();
                     var nodef = new SettingsModel(data, Path.Combine(data, UserSettings.DefaultsFileName));
                     Check(nodef.GetString(nodef.Find("wledIp")) == "" && nodef.GetNumber(nodef.Find("gamma")) == 1.5,
                           "no defaults.json yet (service never ran): built-in defaults", nodef.GetString(nodef.Find("wledIp")));

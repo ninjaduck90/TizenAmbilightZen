@@ -150,6 +150,7 @@ namespace TizenAmbilight
         static DateTime _lastStatusUtc = DateTime.MinValue;
         static long _statusSendOk;
         static bool _statusErrLogged;
+        static bool _statusDue;                 // write status.json at the next loop, e.g. after a new WLED address
 
         /// <summary>Write status.json for the settings app, every 2 s and ONLY while the app is open
         /// (its heartbeat is fresh), so flash is not rewritten for the life of the TV.</summary>
@@ -158,7 +159,8 @@ namespace TizenAmbilight
             if (_uiHeartbeat == null) { _lastStatusUtc = DateTime.MinValue; return; }
             DateTime now = DateTime.UtcNow;
             double dt = (now - _lastStatusUtc).TotalSeconds;
-            if (_lastStatusUtc != DateTime.MinValue && dt * 1000.0 < StatusWriteMs) return;
+            if (_lastStatusUtc != DateTime.MinValue && dt * 1000.0 < StatusWriteMs && !_statusDue) return;
+            _statusDue = false;
             double fps = (_lastStatusUtc == DateTime.MinValue || dt <= 0) ? 0 : (st.SendOk - _statusSendOk) / dt;
             _lastStatusUtc = now;
             _statusSendOk = st.SendOk;
@@ -171,6 +173,7 @@ namespace TizenAmbilight
                 { "backend", st.BackendActive ?? "" },
                 { "output_enabled", cfg.OutputEnabled },
                 { "wled_configured", cfg.HasWled },
+                { "wled_ip", cfg.WledIp ?? "" },
                 { "send_fps", Math.Round(fps, 1) },
                 { "send_error", st.LastSendErr ?? "" },
                 { "zones", (long)cfg.ZoneCount },

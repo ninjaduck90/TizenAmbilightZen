@@ -420,8 +420,16 @@ namespace TizenAmbilight.Settings
             if (!wled) return "Running. Set the WLED IP address to start.";
             if (!on) return "Running. LEDs turned off.";
             if (power == "standby") return "Running. TV screen off.";
+            // The service reports the address it really uses; until it has taken a new one, say so
+            // rather than show the old address's result.
+            string used = Status.TryGetValue("wled_ip", out o) ? o as string : null;
+            var ipItem = Find("wledIp");
+            string saved = ipItem != null ? GetString(ipItem) : null;
+            if (used != null && !string.IsNullOrEmpty(saved) && used != saved)
+                return "Applying the new WLED address " + saved + "...";
             string err = Status.TryGetValue("send_error", out o) ? o as string ?? "" : "";
-            if (err.Length > 0) return "Cannot reach WLED: " + err;
+            if (err.Length > 0)
+                return "Cannot reach WLED" + (string.IsNullOrEmpty(used) ? "" : " at " + used) + ": " + err;
             double fps = Status.TryGetValue("send_fps", out o) && o is double ? (double)o : 0;
             return "Running, " + fps.ToString("0", CultureInfo.InvariantCulture) + " updates per second";
         }

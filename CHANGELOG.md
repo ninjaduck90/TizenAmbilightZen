@@ -4,9 +4,13 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
-## [Unreleased]
+## [1.2.3] - 2026-12-21
 
 ### Fixed
+- A changed WLED IP address is shown as taken right away. Before, the status kept the old address's
+  send error ("Cannot reach WLED: Permission denied") while the settings app was open, because with
+  no video in front no frame was sent that could clear it. The status now names the address in use
+  and says "Applying the new WLED address" until the service has taken it.
 - Updating from a self-built package (own `config.json` with WLED address and LED layout) to the
   release build from Apps2Samsung no longer loses those values: the service moves them into
   `settings.json` before it replaces `defaults.json`.
