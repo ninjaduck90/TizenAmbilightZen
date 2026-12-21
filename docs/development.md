@@ -27,14 +27,14 @@ cp TizenAmbilight/config.example.json TizenAmbilight/config.json   # then edit i
 dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release
 ```
 
-The output is `TizenAmbilight/bin/Release/tizen90/dev.ritwickverma.TizenAmbilight-<version>.tpk`.
+The output is `TizenAmbilight/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-<version>.tpk`.
 The on-TV **Ambilight Settings** app is a second, separate package. Build it the same way:
 
 ```bash
 dotnet msbuild TizenAmbilight.Settings/TizenAmbilight.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
 ```
 
-Output: `TizenAmbilight.Settings/bin/Release/tizen90/dev.ritwickverma.AmbilightSettings-<version>.tpk`.
+Output: `TizenAmbilight.Settings/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZenSettings-<version>.tpk`.
 Do not merge it back into the service TPK: on the S95B an update of a package with both apps leaves the
 service unable to start (see [How it works, Settings app](how-it-works.md#settings-app)). Sign both
 packages with the same author certificate, or the settings app cannot reach the service's
@@ -80,8 +80,8 @@ for the S95B and needs no full SDK.
 
    ```bash
    cd TizenAmbilight/bin/Release/tizen90
-   tizen package -t tpk -s <your-profile> -- dev.ritwickverma.TizenAmbilight-1.0.0.tpk
-   tizen install -n dev.ritwickverma.TizenAmbilight-1.0.0.tpk -t <device-name>
+   tizen package -t tpk -s <your-profile> -- dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk
+   tizen install -n dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk -t <device-name>
    ```
 
    Read [Updating safely](../README.md#updating-safely) before installing over a running copy.
@@ -147,7 +147,7 @@ capture is idle. After the safety check, install the locally built package:
 ```bash
 apps2samsung-cli install "$TPK_PATH" --partner --tv "$TV_ADDRESS" \
   --data-dir "$SIGNING_STORE" --keep
-apps2samsung-cli launch dev.ritwickverma.TizenAmbilight --tv "$TV_ADDRESS" \
+apps2samsung-cli launch dev.ninjaduck90.TizenAmbilightZen --tv "$TV_ADDRESS" \
   --data-dir "$SIGNING_STORE"
 ```
 

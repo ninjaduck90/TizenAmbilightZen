@@ -1,6 +1,6 @@
 <Project Sdk="Tizen.NET.Sdk/1.1.9">
 
-  <!-- On-TV settings app (NUI), its own TPK (package dev.ritwickverma.AmbilightSettings).
+  <!-- On-TV settings app (NUI), its own TPK (package dev.ninjaduck90.TizenAmbilightZenSettings).
        It is deliberately NOT merged into the service's package: with both apps in one package the
        service never started again after an update on the reference TV. The two packages share
        settings through the service package's shared/trusted directory (see UserSettings.cs), which

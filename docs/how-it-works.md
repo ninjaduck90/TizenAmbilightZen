@@ -378,14 +378,14 @@ WLED then reverts to its own stored colour, which is how an ambilight ends up gl
 
 ## Settings app
 
-The settings app is a separate package: a NUI UI app (`dev.ritwickverma.AmbilightSettings`, project
-`TizenAmbilight.Settings/`) next to the headless service (`dev.ritwickverma.TizenAmbilight`). Both
+The settings app is a separate package: a NUI UI app (`dev.ninjaduck90.TizenAmbilightZenSettings`, project
+`TizenAmbilight.Settings/`) next to the headless service (`dev.ninjaduck90.TizenAmbilightZen`). Both
 were first shipped in one TPK, but on the S95B (Tizen 6.5) updating a package that holds a service app
 and a UI app leaves the service stuck in the .NET launcher: its `Main` never runs, and only installing
 a single-app package recovers it. Two single-app packages update cleanly.
 
 The two packages talk only through files in the service package's `shared/trusted` directory
-(`apps_rw/dev.ritwickverma.TizenAmbilight/shared/trusted/`). Tizen lets every package signed with the
+(`apps_rw/dev.ninjaduck90.TizenAmbilightZen/shared/trusted/`). Tizen lets every package signed with the
 same author certificate read and write it; Apps2Samsung signs both with the user's certificate. The
 settings app finds the directory through `ApplicationManager` (`SharedTrustedPath` of the service).
 There is no socket and no listener. On first start the service copies an older `settings.json` from

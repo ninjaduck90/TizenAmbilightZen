@@ -45,15 +45,20 @@ Beispiel für einen 68er-Streifen mit starkem Grün:
     dotnet msbuild TizenAmbilight.Settings/TizenAmbilight.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
 
 Ergebnis:
-* `TizenAmbilight/bin/Release/tizen90/dev.ritwickverma.TizenAmbilight-<version>.tpk`
-* `TizenAmbilight.Settings/bin/Release/tizen90/dev.ritwickverma.AmbilightSettings-<version>.tpk`
+* `TizenAmbilight/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-<version>.tpk`
+* `TizenAmbilight.Settings/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZenSettings-<version>.tpk`
 
 Die Paket-IDs des Originals bleiben absichtlich gleich, damit ein bestehendes TizenAmbilight
 aktualisiert werden kann.
 
 ## 2. Alte Version entfernen
 
-Auf dem Fernseher TizenAmbilight deinstallieren, dann **60 s vom Strom trennen**.
+TizenAmbilightZen hat eigene Paket-IDs (`dev.ninjaduck90.*`) und erscheint als eigene App. Deshalb
+auf dem Fernseher **beide** alten Apps deinstallieren, falls vorhanden: **TizenAmbilight** und
+**Ambilight Settings**. Sonst steuern zwei Dienste gleichzeitig den Streifen. Einstellungen aus der
+alten Settings-App werden nicht übernommen; deine Startwerte kommen aus der `config.json`.
+
+Danach den Fernseher **60 s vom Strom trennen**.
 
 ## 3. Beide Pakete mit DEMSELBEN Profil signieren und installieren
 
@@ -62,18 +67,18 @@ Auf dem Fernseher TizenAmbilight deinstallieren, dann **60 s vom Strom trennen**
     sdb devices
 
     cd TizenAmbilight/bin/Release/tizen90
-    tizen package -t tpk -s <Profil> -- dev.ritwickverma.TizenAmbilight-*.tpk
+    tizen package -t tpk -s <Profil> -- dev.ninjaduck90.TizenAmbilightZen-*.tpk
     tizen install -n <Dateiname>.tpk -t <Geraetename>
 
     cd ../../../../TizenAmbilight.Settings/bin/Release/tizen90
-    tizen package -t tpk -s <Profil> -- dev.ritwickverma.AmbilightSettings-*.tpk
+    tizen package -t tpk -s <Profil> -- dev.ninjaduck90.TizenAmbilightZenSettings-*.tpk
     tizen install -n <Dateiname>.tpk -t <Geraetename>
 
 Danach den Fernseher **noch einmal 60 s vom Strom trennen**.
 
 ## 4. Einstellen
 
-Auf dem Fernseher **Ambilight Settings** öffnen:
+Auf dem Fernseher **TizenAmbilightZen Settings** öffnen:
 * **LED Layout:** LEDs pro Seite, Start, Direction, Edge Colour Test
 * **Streaming → Streaming Preset:** Calm / Balanced / Lively / Responsive / Custom (Custom = Einzelwerte darunter)
 * **Picture → Video Preset:** Film / Standard / Gaming / Custom (für YouTube, Jellyfin, Spiele)

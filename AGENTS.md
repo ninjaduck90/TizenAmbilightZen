@@ -7,7 +7,7 @@ Build (needs .NET 8 SDK only; `Tizen.NET.Sdk/1.1.9` restored from NuGet, no Tize
 ```bash
 dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
 ```
-Output: `TizenAmbilight/bin/Release/tizen90/dev.ritwickverma.TizenAmbilight-1.0.0.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
+Output: `TizenAmbilight/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
 Settings: `TizenAmbilight/config.json` (gitignored, holds LAN addresses) is bundled as `res/config.json`; without it the committed template `config.example.json` ships instead. Local settings may select the S95B sampler; never overwrite them with the template or commit them.
 
 Helpers (host side, plain `python3`, stdlib only):
@@ -69,7 +69,7 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `TizenAmbilight/src/PngDecoder.cs`, `JpegDecoder.cs` | First-party PNG and baseline-JPEG decoders (refuse CMYK/progressive/12-bit). |
 | `TizenAmbilight/src/UserSettings.cs` | Shared file IPC with the Settings app: `settings.json` (atomic write/read), `ui-active` heartbeat, `status.json`, strict IPv4. No Tizen deps. |
 | `TizenAmbilight/src/SettingsLink.cs` | Service side of the Settings app: edge colour test while the heartbeat says `test`, `status.json` only while the app is open. |
-| `TizenAmbilight.Settings/` | On-TV NUI settings app (`dotnet-nui`, package and appid `dev.ritwickverma.AmbilightSettings`), its own TPK (Pitfall 20). `SettingsModel.cs` (menu, values, persistence; harness-tested), `Ui.cs` (theme, rows, popups), `SettingsApp.cs` (screen, keys, heartbeat, launches the service). |
+| `TizenAmbilight.Settings/` | On-TV NUI settings app (`dotnet-nui`, package and appid `dev.ninjaduck90.TizenAmbilightZenSettings`), its own TPK (Pitfall 20). `SettingsModel.cs` (menu, values, persistence; harness-tested), `Ui.cs` (theme, rows, popups), `SettingsApp.cs` (screen, keys, heartbeat, launches the service). |
 | `TizenAmbilight/src/Json.cs` | Minimal first-party JSON writer for telemetry. |
 | `TizenAmbilight/src/PngSelfTest.cs` | Embedded 8x8 PNG decode check run on the device. |
 | `decoder-selftest/SelfTestMain.cs` | Host harness `Main`; byte-compares decoders, zone layout, EMA, DRGB packet, JSON. |

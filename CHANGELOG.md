@@ -6,6 +6,11 @@ identifier.
 
 ## [1.2.0] - 2026-12-21 (TizenAmbilightZen)
 
+### Changed (TizenAmbilightZen)
+- **Breaking:** own package ids `dev.ninjaduck90.TizenAmbilightZen` (service) and
+  `dev.ninjaduck90.TizenAmbilightZenSettings` (Settings app), app names *TizenAmbilightZen* and
+  *TizenAmbilightZen Settings*. Uninstall the original TizenAmbilight and Ambilight Settings first.
+
 ### Added (TizenAmbilightZen)
 - Calm streaming mode for the hardware sampler (DRM apps): `ppiAlpha`, `ppiAlphaCut`, `ppiCutAlpha`,
   `ppiPunch`, `ppiDespike` (median of three), `ppiDeadband`, with a *Streaming* page in the Settings app.

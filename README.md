@@ -45,7 +45,7 @@ picture. With the upstream build this looked restless on my TV:
 7. **Smoothing test page** in the Settings app (*Glättungs-Test*): moving test patterns on the strip
    that keep running while you change values, so you can tune by eye.
 
-Everything is adjustable on the TV in the **Ambilight Settings** app, on the new *Streaming* page and
+Everything is adjustable on the TV in the **TizenAmbilightZen Settings** app, on the new *Streaming* page and
 the existing *Picture* page. The full-picture path (YouTube, Jellyfin, games, live TV) can use the same
 glide.
 
@@ -65,10 +65,13 @@ details (compatibility, signing, all settings, troubleshooting) in the
    dotnet msbuild TizenAmbilight.Settings/TizenAmbilight.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
    ```
 3. Sign **both** with the same certificate profile and install them on the TV.
-4. Open **Ambilight Settings** on the TV, set the LED layout, then pick a Streaming preset.
+4. Open **TizenAmbilightZen Settings** on the TV, set the LED layout, then pick a Streaming preset.
 
-The package ids (`dev.ritwickverma.*`) are kept on purpose, so this build updates an existing
-TizenAmbilight install instead of running next to it.
+TizenAmbilightZen has its own package ids (`dev.ninjaduck90.TizenAmbilightZen` and
+`dev.ninjaduck90.TizenAmbilightZenSettings`), so on the TV it shows up as its own app. **If the
+original TizenAmbilight is installed, uninstall it and its Ambilight Settings app first**; otherwise
+both services would drive the strip at the same time. Settings made in the old Settings app are not
+carried over.
 
 ## Tested on
 

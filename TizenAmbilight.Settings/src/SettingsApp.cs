@@ -16,7 +16,7 @@ namespace TizenAmbilight.Settings
     /// </summary>
     sealed class SettingsApp : NUIApplication
     {
-        const string ServiceAppId = "dev.ritwickverma.TizenAmbilight";
+        const string ServiceAppId = "dev.ninjaduck90.TizenAmbilightZen";
         const float PageX = 680, ListY = 230, ListH = 616, HelpY = 876;
         const float CatY = 250, CatH = 84;
 

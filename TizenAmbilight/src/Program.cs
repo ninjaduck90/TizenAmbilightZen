@@ -71,7 +71,7 @@ namespace TizenAmbilight
 
     static partial class Ambilight
     {
-        public const string AppId = "dev.ritwickverma.TizenAmbilight";
+        public const string AppId = "dev.ninjaduck90.TizenAmbilightZen";
         // Bump this whenever behaviour changes. It sat at "v3" through the HDR decode, the BT.2020->709
         // gamut map and the adaptive tone curve, which made build identification useless in telemetry.
         public const string Version = "v8";
@@ -258,7 +258,7 @@ namespace TizenAmbilight
               ConfigFile.UserSource + " (" + ConfigFile.UserCount + " keys)");
             if (!cfg.HasWled)
                 L("NOTE: no wledIp configured - colours are computed but nothing is sent. " +
-                  "Set it in the TizenAmbilight Settings app on the TV (or the Apps2Samsung install form, " +
+                  "Set it in the TizenAmbilightZen Settings app on the TV (or the Apps2Samsung install form, " +
                   "or config.json when building from source).");
             L("control channel: " + (cfg.HasControl ? cfg.ControlUrl : "(none)") +
               "   telemetry: " + (cfg.HasTelemetry ? cfg.Endpoint : "(none)"));
