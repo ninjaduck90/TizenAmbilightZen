@@ -13,6 +13,35 @@
 >
 > German build and setup guide: [ANLEITUNG-DE.md](ANLEITUNG-DE.md).
 
+## Why this fork
+
+With DRM-protected apps (Netflix, Disney+, Prime Video and the like) the TV does not hand out the
+video picture, so the app falls back to the TV's built-in colour sampler: a few measuring spots that
+are read one after another and much more slowly than the full picture. On our TV the upstream build
+was **too restless in this mode**:
+
+* **Flicker on still pictures.** The sampler's readings wobble by a few steps even when nothing on
+  screen moves, and every wobble went straight to the strip.
+* **Single bad readings.** Now and then one spot returns a value far off (often during a fade), which
+  showed as a short jump or flash in one zone.
+* **Jumpy changes.** A new reading for one spot moved the whole strip at once, and the smoothing ran on
+  bytes, so slow fades crept to their target in visible steps.
+* **Flash on scene cuts.** The brightness punch on hard cuts, nice with the full picture, looked like a
+  flash with the slow sampler.
+
+What this fork changes to fix that, in order of the signal path:
+
+1. **Glitch filter:** each zone keeps its last three distinct readings and uses their median, so one
+   bad reading between two good ones is simply dropped.
+2. **Deadband:** a zone only changes when a reading differs by more than a few steps, so measurement
+   noise on a still picture stays invisible.
+3. **Per-zone glide in floating point:** every zone glides towards its new colour on its own, slowly
+   for small changes and faster for real scene changes, without byte rounding steps.
+4. **Scene-cut flash off** by default on the sampler path, and a softer glide on cuts.
+
+All of this is adjustable on a new *Streaming* page in the Settings app, with presets from *Calm* to
+*Responsive*. The full-picture path (YouTube, Jellyfin, games, live TV) got the same glide as an option.
+
 ## What this fork adds
 
 * **Calm streaming mode.** A *Streaming* page in the Settings app for Netflix, Disney+ and other
@@ -52,11 +81,6 @@ LED zones. This makes Ambilight possible on older firmware, with coarser and slo
 full-frame path. Credit and thanks to [ritwick7](https://gitlab.com/ritwick7), the original developer,
 for the foundational work bringing native Ambilight to Samsung Tizen TVs.
 
-[![TizenAmbilight running on a Samsung S84F: the LED glow behind the TV follows the colours of the picture](docs/media/showcase-preview.webp)](docs/media/showcase.mp4)
-
-*A 10-second loop from a phone recording on a 2025 Samsung S84F, using the full-picture capture path at
-about 20 fps. [Watch the full 32-second video](docs/media/showcase.mp4) (1080p, converted from the
-phone's HDR recording to standard dynamic range, audio removed).*
 
 * **No extra hardware.** No capture card, HDMI splitter or Raspberry Pi; just the TV and a WLED strip.
 * **No middleware.** No Hyperion or HyperHDR server in between. One process goes from capture to colour
@@ -463,10 +487,8 @@ anything, and use it to report vulnerabilities.
 ## Credits
 
 * **Original project:** [TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) by
-  [Ritwick Verma](https://github.com/RitwickVerma) ([GitLab](https://gitlab.com/ritwick7/TizenAmbilight),
-  [ritwickverma.dev](https://www.ritwickverma.dev/)): capture, colour pipeline, WLED output and nearly
-  all of the code base. If this is useful to you, consider
-  [buying him a coffee](https://buycovfefefor.ritwickverma.dev/).
+  [Ritwick Verma](https://github.com/RitwickVerma) ([GitLab](https://gitlab.com/ritwick7/TizenAmbilight)):
+  capture, colour pipeline, WLED output and nearly all of the code base.
 * **Fork:** [dulfer/TizenAmbilight](https://github.com/dulfer/TizenAmbilight) by Dirk Dulfer: S95B /
   Tizen 6.5 hardware sampler path, DRM playback and the on-TV Settings app.
 * **This fork:** [ninjaduck90](https://github.com/ninjaduck90): calm streaming mode, presets, per-zone

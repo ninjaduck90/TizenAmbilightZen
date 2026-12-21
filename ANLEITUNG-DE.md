@@ -12,6 +12,15 @@ basiert. Diese Version von [ninjaduck90](https://github.com/ninjaduck90) ergänz
 * YouTube, Jellyfin, Gaming (ganzes Bild) laufen über den Vollbild-Pfad.
 * IP, Port, LED-Anzahl, LEDs pro Seite, Start und Richtung sind in der Settings-App änderbar.
 
+## Warum dieser Fork?
+
+Bei Netflix, Disney+ & Co. (DRM) liefert der Fernseher kein Bild, nur ein paar langsam gemessene
+Farbpunkte. Damit war das Original bei uns **zu unruhig**: Flackern bei Standbildern, kurze Sprünge
+durch einzelne Fehlmessungen, ruckelige Übergänge und ein Blitz bei Szenenwechseln. Dieser Fork filtert
+Ausreißer (Median aus 3 Messungen), ignoriert kleines Messrauschen (Deadband), lässt jede Zone einzeln
+und weich gleiten und schaltet den Blitz im Streaming-Modus ab. Alles ist auf der Seite „Streaming“ der
+Settings-App einstellbar. Details im [README](README.md#why-this-fork).
+
 > **Hinweis:** Die Änderungen dieses Forks sind „vibecoded“, also mit KI-Unterstützung (Claude)
 > entstanden und von ninjaduck90 auf dem eigenen Fernseher getestet. Nutzung auf eigenes Risiko.
 
