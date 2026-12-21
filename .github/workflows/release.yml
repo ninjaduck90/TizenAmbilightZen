@@ -7,9 +7,14 @@ name: release
 # cannot exist. Apps2Samsung downloads this file and re-signs it for each user's own TV;
 # the file name and release notes say so on purpose.
 
+# A release can also be published on GitHub's website (Releases -> Draft a new release, tag vX.Y.Z):
+# the workflow then builds the TPKs and attaches them to that release.
+
 on:
   push:
     tags: ["v*"]
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -51,6 +56,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/*.tpk dist/SHA256SUMS --clobber
+            exit 0
+          fi
           gh release create "$GITHUB_REF_NAME" dist/*.tpk dist/SHA256SUMS \
             --title "TizenAmbilightZen $GITHUB_REF_NAME" \
             --notes "See CHANGELOG.md for what changed. The attached TPK is signed with the Tizen SDK default certificate and will NOT install on a retail TV as-is: no pre-signed package can exist, because a TV only accepts a certificate that embeds its own DUID. Install with Apps2Samsung (it re-signs for your TV), or build from source and sign with your own Samsung certificate (see README, Install)."
