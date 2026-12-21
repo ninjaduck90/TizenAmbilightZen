@@ -19,6 +19,12 @@ on:
 permissions:
   contents: write
 
+# Publishing a release on github.com fires both the tag push and the release event. Run them one
+# after the other, so they never upload the same file at the same moment ("already exists").
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-24.04
