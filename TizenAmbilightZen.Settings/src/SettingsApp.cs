@@ -196,7 +196,7 @@ namespace TizenAmbilight.Settings
 
             var left = Theme.Box(0, 0, 600, 1080, Theme.Panel);
             root.Add(left);
-            left.Add(Theme.Label("Ambilight", 52, Theme.TextPrimary, 80, 80, 480, 76));
+            left.Add(Theme.Label("TizenAmbilightZen", 42, Theme.TextPrimary, 80, 86, 500, 70));
             left.Add(Theme.Label("Settings", 28, Theme.TextSecondary, 80, 152, 480, 44));
             _catHl = Theme.Box(40, CatY, 520, CatH - 8, Theme.Focus, 14);
             left.Add(_catHl);
