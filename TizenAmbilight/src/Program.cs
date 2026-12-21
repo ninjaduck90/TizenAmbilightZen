@@ -520,6 +520,19 @@ namespace TizenAmbilight
                         continue;
                     }
 
+                    // ---- Smoothing test page: synthetic pattern through the real glide, no capture ----
+                    string hb = _uiHeartbeat;
+                    if (hb != null && hb.StartsWith(UserSettings.HeartbeatSmooth, StringComparison.Ordinal) && cfg.HasWled)
+                    {
+                        int mode;
+                        int.TryParse(hb.Substring(UserSettings.HeartbeatSmooth.Length), out mode);
+                        int waitMs = SendSmoothTest(cfg, st, mode);
+                        st.LastStatus = "smoothing test pattern " + mode + " (settings app)";
+                        MaybePost(cfg, captureDir, layout, smoothed, st);
+                        Thread.Sleep(waitMs);
+                        continue;
+                    }
+
                     var fsw = Stopwatch.StartNew();
 
                     // ---- 0. VIDEO-PLANE backend: in memory, no file, no encoder, no decoder ----
@@ -648,6 +661,7 @@ namespace TizenAmbilight
                             raw = _ppiRaw;
                             zMs = 0;
                             ppiDtSec = (DateTime.UtcNow - _lastPpiFrameUtc).TotalSeconds;
+                            PpiDespike(_ppiRaw, ppiDtSec > 2.0, cfg.PpiDespike, cfg.PpiDeadband);
                             _lastPpiFrameUtc = DateTime.UtcNow;
                             if (ppiDtSec < 0.005 || ppiDtSec > 2.0) ppiDtSec = 0.04;
                             goto smoothStage;
@@ -821,7 +835,7 @@ namespace TizenAmbilight
 
                         var zswv = Stopwatch.StartNew();
                         raw = layout.ExtractYuv(vr.Y, vr.C, vr.W, vr.H,
-                                                cfg.Saturation, cfg.WhiteR, cfg.WhiteG, cfg.WhiteB, cfg.Hdr, cfg.Gamut,
+                                                cfg.Saturation, 1.0, 1.0, 1.0, cfg.Hdr, cfg.Gamut,   // white balance: in WledOutput
                                                 vr.YStride, vr.CStride, cfg.ZoneSample,
                                                 barTop, barBottom < 0 ? vr.H : barBottom,
                                                 barLeft, barRight < 0 ? vr.W : barRight);
@@ -943,6 +957,8 @@ namespace TizenAmbilight
                     // smearing through it. Delta is taken BEFORE smoothing, against the old average.
                     double frameDelta = (smoothed == null) ? 0.0 : Colors.MeanDelta(smoothed, raw);
                     double useAlpha = (frameDelta > cfg.AlphaCut) ? cfg.AlphaFast : cfg.Alpha;
+                    if (ppiDtSec > 0)   // streaming (DRM sampler): calm settings
+                        useAlpha = (frameDelta > cfg.PpiAlphaCut) ? Math.Max(cfg.PpiAlpha, cfg.PpiCutAlpha) : cfg.PpiAlpha;
                     // The EMA constants are PER FRAME at the plane's ~25 fps. The sampler delivers a frame
                     // every 0.4-0.75 s, so the same alpha would take seconds to follow the picture. Rescale
                     // to the same time constant: (1-a_eff) = (1-a)^(dt*25).
@@ -952,6 +968,19 @@ namespace TizenAmbilight
                     {
                         smoothed = new ZoneColors(raw.Count);
                         smoothed.CopyFrom(raw);
+                    }
+                    else if (ppiDtSec > 0 && cfg.PpiGlide)
+                    {
+                        // streaming: per-zone glide in floating point (see PpiSmooth)
+                        double k = ppiDtSec * 25.0;
+                        double slowA = 1.0 - Math.Pow(1.0 - cfg.PpiAlpha, k);
+                        double fastA = 1.0 - Math.Pow(1.0 - Math.Max(cfg.PpiAlpha, cfg.PpiCutAlpha), k);
+                        PpiSmooth(raw, smoothed, slowA, fastA, cfg.PpiAlphaCut);
+                    }
+                    else if (ppiDtSec <= 0 && cfg.VideoGlide)
+                    {
+                        // full picture: same per-zone glide, with the still-picture deadband
+                        _planeGlide.Update(raw, smoothed, cfg.Alpha, Math.Max(cfg.Alpha, cfg.AlphaFast), cfg.VideoCut, cfg.VideoCalm);
                     }
                     else
                     {
@@ -979,7 +1008,8 @@ namespace TizenAmbilight
                     st.LastAlpha = useAlpha;
 
                     // ---- CUT PUNCH: a brief overshoot so hard cuts land with impact ----
-                    if (cfg.Punch > 0 && cfg.PunchFrames > 0 && frameDelta > cfg.AlphaCut)
+                    if (cfg.Punch > 0 && cfg.PunchFrames > 0 &&
+                        (ppiDtSec > 0 ? (cfg.PpiPunch && frameDelta > cfg.PpiAlphaCut) : frameDelta > cfg.AlphaCut))
                         punchLeft = cfg.PunchFrames;
                     double punchGain = 1.0;
                     if (punchLeft > 0 && cfg.PunchFrames > 0)   // PunchFrames>0 is guaranteed today

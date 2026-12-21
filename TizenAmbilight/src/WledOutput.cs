@@ -70,6 +70,33 @@ namespace TizenAmbilight
         // mapping stays strictly 1:1 (see the loop below). An earlier version of this comment claimed a
         // proportional spread; that was never what the code did. Proximity-spreading drifts ~2 LEDs by
         // the end of the ring and breaks the corner alignment, which is why it was rejected.
+        /// <summary>Per-channel white balance of the STRIP, applied last so it acts on every path
+        /// (full picture, streaming sampler, test patterns). Most strips have a much brighter green
+        /// die, so equal red and green looks green-yellow instead of yellow.</summary>
+        public static double WhiteR = 1.0, WhiteG = 1.0, WhiteB = 1.0;
+
+        /// <summary>Yellow correction: takes green back ONLY in yellow and orange tones, where the
+        /// strip's strong green die shows most, and leaves pure green, cyan, red, blue and white alone.
+        /// Weight = (min(R,G) - B) / max: 1 for pure yellow, ~0.5 for orange, 0 for the rest.</summary>
+        public static double YellowFix = 0.0;
+
+        static void FixYellow(ref int r, ref int g, int b)
+        {
+            if (YellowFix <= 0) return;
+            int mx = Math.Max(r, Math.Max(g, b));
+            if (mx <= 0) return;
+            int mn = Math.Min(r, g);
+            if (mn <= b) return;
+            double w = (double)(mn - b) / mx;
+            g = (int)(g * (1.0 - YellowFix * w) + 0.5);
+        }
+
+        static byte WB(int v, double k)
+        {
+            int x = (int)(v * k + 0.5);
+            return (byte)(x < 0 ? 0 : x > 255 ? 255 : x);
+        }
+
         public static byte[] BuildDrgbMapped(ZoneColors colors, byte timeoutSeconds,
                                              double gain, double gamma, double black,
                                              int mapOffset, bool mapReverse, int ledCount)
@@ -118,15 +145,16 @@ namespace TizenAmbilight
                 if (luma <= 0)
                 {
                     // Neutral: no hue to preserve. (luma 0 means the zone is black or near-black.)
-                    p[o] = (byte)nl; p[o + 1] = (byte)nl; p[o + 2] = (byte)nl;
+                    p[o] = WB(nl, WhiteR); p[o + 1] = WB(nl, WhiteG); p[o + 2] = WB(nl, WhiteB);
                 }
                 else
                 {
                     double k = (double)nl / luma;
                     int rr = (int)(r0 * k + 0.5), gg = (int)(g0 * k + 0.5), bb = (int)(b0 * k + 0.5);
-                    p[o]     = (byte)(rr > 255 ? 255 : rr);
-                    p[o + 1] = (byte)(gg > 255 ? 255 : gg);
-                    p[o + 2] = (byte)(bb > 255 ? 255 : bb);
+                    FixYellow(ref rr, ref gg, bb);
+                    p[o]     = WB(rr, WhiteR);
+                    p[o + 1] = WB(gg, WhiteG);
+                    p[o + 2] = WB(bb, WhiteB);
                 }
             }
             return p;

@@ -42,6 +42,7 @@ namespace TizenAmbilight
         public const string DefaultsFileName = "defaults.json";
         public const string HeartbeatOpen = "open";
         public const string HeartbeatTest = "test";
+        public const string HeartbeatSmooth = "smooth:";   // + pattern number, see Ambilight.SendSmoothTest
 
         /// <summary>The settings app rewrites the heartbeat every 2 s; allow for a slow tick.</summary>
         public const int HeartbeatFreshMs = 6000;

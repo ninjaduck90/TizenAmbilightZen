@@ -43,6 +43,7 @@ namespace TizenAmbilight.Settings
     public sealed class SettingsModel
     {
         public const string TestKey = "_edgeTest";
+        public const string SmoothTestKey = "_smoothTest";
         public const int MaxLeds = 490;             // WledOutput.MaxDrgbLeds
         public const int DefaultZones = 73;         // Ambilight.DefaultZoneCount
 
@@ -50,6 +51,7 @@ namespace TizenAmbilight.Settings
         public readonly List<Category> Categories;
         Dictionary<string, object> _user;
         readonly Dictionary<string, double> _transient = new Dictionary<string, double>(StringComparer.Ordinal);
+        readonly Dictionary<string, string> _transientText = new Dictionary<string, string>(StringComparer.Ordinal);
 
         /// <summary>Last save error, or null. Shown to the user; a failed save must not be silent.</summary>
         public string SaveError;
@@ -83,10 +85,42 @@ namespace TizenAmbilight.Settings
 
         // ================================================================ values
 
+        // Values a preset puts in force; MUST match the presets in Ambilight.ReadConfig. Shown in
+        // place of the stored value while that preset is selected, so the rows tell the truth.
+        static readonly Dictionary<string, Dictionary<string, double>> PresetValues =
+            new Dictionary<string, Dictionary<string, double>>(StringComparer.Ordinal)
+        {
+            { "ppiPreset:1", new Dictionary<string, double> { { "ppiAlpha", 0.07 }, { "ppiAlphaCut", 70 }, { "ppiCutAlpha", 0.15 }, { "ppiDeadband", 6 }, { "ppiDespike", 1 }, { "ppiPunch", 0 } } },
+            { "ppiPreset:2", new Dictionary<string, double> { { "ppiAlpha", 0.09 }, { "ppiAlphaCut", 55 }, { "ppiCutAlpha", 0.22 }, { "ppiDeadband", 5 }, { "ppiDespike", 1 }, { "ppiPunch", 0 } } },
+            { "ppiPreset:3", new Dictionary<string, double> { { "ppiAlpha", 0.12 }, { "ppiAlphaCut", 45 }, { "ppiCutAlpha", 0.30 }, { "ppiDeadband", 3 }, { "ppiDespike", 1 }, { "ppiPunch", 0 } } },
+            { "ppiPreset:4", new Dictionary<string, double> { { "ppiAlpha", 0.16 }, { "ppiAlphaCut", 35 }, { "ppiCutAlpha", 0.45 }, { "ppiDeadband", 2 }, { "ppiDespike", 0 }, { "ppiPunch", 0 } } },
+            { "colourPreset:1", new Dictionary<string, double> { { "spatial", 0.50 }, { "saturation", 1.00 }, { "adaptiveGamma", 1 }, { "gamma", 1.5 }, { "black", 12 } } },
+            { "colourPreset:2", new Dictionary<string, double> { { "spatial", 0.20 }, { "saturation", 1.40 }, { "adaptiveGamma", 0 }, { "gamma", 1.3 }, { "black", 8 } } },
+            { "colourPreset:3", new Dictionary<string, double> { { "spatial", 0.10 }, { "saturation", 1.70 }, { "adaptiveGamma", 0 }, { "gamma", 1.2 }, { "black", 6 } } },
+            { "videoPreset:1", new Dictionary<string, double> { { "alpha", 0.12 }, { "videoCut", 70 }, { "videoCalm", 5 } } },
+            { "videoPreset:2", new Dictionary<string, double> { { "alpha", 0.18 }, { "videoCut", 55 }, { "videoCalm", 4 } } },
+            { "videoPreset:3", new Dictionary<string, double> { { "alpha", 0.30 }, { "videoCut", 40 }, { "videoCalm", 3 } } },
+        };
+
+        bool TryPresetValue(string key, out double v)
+        {
+            v = 0;
+            foreach (string p in new[] { "ppiPreset", "videoPreset", "colourPreset" })
+            {
+                SettingItem pi = Find(p);
+                if (pi == null) continue;
+                Dictionary<string, double> table;
+                if (PresetValues.TryGetValue(p + ":" + GetString(pi), out table) && table.TryGetValue(key, out v))
+                    return true;
+            }
+            return false;
+        }
+
         public double GetNumber(SettingItem it)
         {
             double v;
             if (it.Transient) return _transient.TryGetValue(it.Key, out v) ? v : it.Default;
+            if (Categories != null && TryPresetValue(it.Key, out v)) return v / it.Scale;
             return ConfigFile.TryGetDouble(it.Key, out v) ? v / it.Scale : it.Default;
         }
 
@@ -95,6 +129,7 @@ namespace TizenAmbilight.Settings
         public string GetString(SettingItem it)
         {
             string s;
+            if (it.Transient) return _transientText.TryGetValue(it.Key, out s) ? s : (it.DefaultChoice ?? "");
             if (ConfigFile.TryGetString(it.Key, out s)) return s.Trim();
             return it.Kind == ItemKind.Choice ? it.DefaultChoice : "";
         }
@@ -132,6 +167,7 @@ namespace TizenAmbilight.Settings
         {
             if (it.Kind == ItemKind.Ip && !(s.Length == 0 || UserSettings.IsIPv4(s))) return false;
             if (it.Kind == ItemKind.Choice && Array.IndexOf(it.Choices, s) < 0) return false;
+            if (it.Transient) { _transientText[it.Key] = s; return true; }
             _user[it.Key] = s;
             return Save();
         }
@@ -150,6 +186,80 @@ namespace TizenAmbilight.Settings
                 SaveError = e.Message;
                 return false;
             }
+        }
+
+        // ================================================================ profiles
+        // A profile writes a complete set of values into settings.json in one save, and switches the
+        // streaming and colour presets to Custom so the loaded values are the ones in force. Everything
+        // stays editable afterwards.
+        public sealed class Profile
+        {
+            public string Id, Title, Help;
+            public Dictionary<string, object> Values;
+        }
+
+        // streaming: points, still smoothing, scene glide, per-zone threshold, still calm, glitch filter
+        // colour: blend, colour, auto brightness, gamma, black level
+        // video: still smoothing, scene glide, per-zone threshold, still calm
+        static Dictionary<string, object> P(int points, double still, double glide, double cut, int calm, int glitch,
+                                            double blend, double colour, int autoBright, double gamma, double black,
+                                            double vStill, double vGlide, double vCut, int vCalm)
+        {
+            return new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                { "ppiPreset", "0" }, { "colourPreset", "0" }, { "videoPreset", "0" },
+                { "ppiGlide", 1.0 }, { "videoGlide", 1.0 },
+                { "ppiZones", (double)points }, { "ppiAlpha", still }, { "ppiCutAlpha", glide }, { "ppiAlphaCut", cut },
+                { "ppiDeadband", (double)calm }, { "ppiDespike", (double)glitch }, { "ppiPunch", 0.0 },
+                { "spatial", blend }, { "saturation", colour }, { "adaptiveGamma", (double)autoBright },
+                { "gamma", gamma }, { "black", black },
+                { "alpha", vStill }, { "alphaFast", vGlide }, { "videoCut", vCut }, { "videoCalm", (double)vCalm },
+                { "alphaCut", 30.0 }, { "punch", 0.0 }, { "staleMs", 0.0 },
+            };
+        }
+
+        public static readonly Profile[] Profiles =
+        {
+            new Profile { Id = "original", Title = "Original (ohne Änderungen)",
+                Help = "Verhält sich wie die unveränderte App: ursprüngliche Glättung, kein Glitch-Filter, keine Standbild-Ruhe, 24 Punkte, natürliche Farben.",
+                Values = new Dictionary<string, object>(StringComparer.Ordinal)
+                {
+                    { "ppiPreset", "0" }, { "colourPreset", "1" }, { "videoPreset", "0" },
+                    { "alpha", 0.25 }, { "alphaCut", 18.0 }, { "alphaFast", 0.75 }, { "punch", 0.15 },
+                    { "ppiGlide", 0.0 }, { "videoGlide", 0.0 },
+                    { "ppiZones", 24.0 }, { "ppiAlpha", 0.25 }, { "ppiCutAlpha", 0.75 }, { "ppiAlphaCut", 18.0 },
+                    { "ppiDeadband", 0.0 }, { "ppiDespike", 0.0 }, { "ppiPunch", 1.0 },
+                    { "videoCalm", 0.0 }, { "staleMs", 6000.0 },
+                } },
+            new Profile { Id = "ruhig", Title = "Ruhig",
+                Help = "Sehr ruhig, weiche Farben. Streaming: 12 Punkte, Glättung 0.07. Bild: Glättung 0.10, Ruhe 6. Mischen 0.50, Farbe 1.10.",
+                Values = P(12, 0.07, 0.15, 70, 6, 1, 0.50, 1.10, 1, 1.5, 12, 0.10, 0.22, 75, 6) },
+            new Profile { Id = "ausgewogen", Title = "Ausgewogen",
+                Help = "Ruhig mit kräftigeren Farben. 16 Punkte, Glättung 0.09, Szenenwechsel 0.25, Mischen 0.35, Farbe 1.30.",
+                Values = P(16, 0.09, 0.22, 55, 5, 1, 0.35, 1.30, 0, 1.3, 8, 0.12, 0.28, 65, 5) },
+            new Profile { Id = "lebendig-ruhig", Title = "Lebendig, beruhigt",
+                Help = "Reagiert wie Lively, aber ohne Zittern. 16 Punkte, Glättung 0.12, Szenenwechsel 0.30, Schwelle 28, Ruhe 6, Mischen 0.35, Farbe 1.40.",
+                Values = P(16, 0.12, 0.28, 50, 6, 1, 0.35, 1.40, 0, 1.3, 8, 0.15, 0.32, 60, 5) },
+            new Profile { Id = "lebendig", Title = "Lebendig",
+                Help = "Schnell und detailreich. 20 Punkte, Glättung 0.12, Szenenwechsel 0.35, Schwelle 22, Ruhe 3, Mischen 0.20, Farbe 1.40.",
+                Values = P(20, 0.12, 0.33, 40, 3, 1, 0.20, 1.40, 0, 1.3, 8, 0.20, 0.40, 50, 3) },
+            new Profile { Id = "kraeftig", Title = "Kräftig",
+                Help = "Sehr kräftige, getrennte Farben bei ruhiger Bewegung. 20 Punkte, Glättung 0.12, Ruhe 6, Mischen 0.15, Farbe 1.70.",
+                Values = P(20, 0.12, 0.28, 50, 6, 1, 0.15, 1.70, 0, 1.2, 6, 0.15, 0.32, 60, 5) },
+            new Profile { Id = "maximal", Title = "Maximal",
+                Help = "So schnell und bunt wie möglich, auch kurze Effekte. 24 Punkte, kein Glitch-Filter, Mischen 0.10, Farbe 1.70.",
+                Values = P(24, 0.16, 0.45, 30, 2, 0, 0.10, 1.70, 0, 1.2, 6, 0.30, 0.55, 40, 2) },
+        };
+
+        public bool LoadProfile(string id)
+        {
+            foreach (var p in Profiles)
+            {
+                if (p.Id != id) continue;
+                foreach (var kv in p.Values) _user[kv.Key] = kv.Value;
+                return Save();
+            }
+            return false;
         }
 
         /// <summary>Forget every value changed on the TV; the bundled config.json applies again.</summary>
@@ -361,8 +471,17 @@ namespace TizenAmbilight.Settings
             cats.Add(layout);
 
             var picture = new Category { Title = "Picture", Description = "Brightness, colour and how the LEDs follow the picture." };
+            Func<SettingsModel, bool> colByPreset = m => m.GetString(m.Find("colourPreset")) != "0";
             picture.Items.Add(new SettingItem
             {
+                Key = "colourPreset", Title = "Colour Style", Kind = ItemKind.Choice,
+                Choices = new[] { "1", "2", "3", "0" }, ChoiceLabels = new[] { "Natural", "Vivid", "Intense", "Custom" },
+                DefaultChoice = "0",
+                Help = "Natural is the original look. Vivid keeps colours apart and stronger, Intense goes further. Custom uses the values below."
+            });
+            picture.Items.Add(new SettingItem
+            {
+                Dimmed = colByPreset,
                 Key = "adaptiveGamma", Title = "Auto Brightness", Kind = ItemKind.Toggle, Default = 1,
                 Help = "Follows the brightness of the scene: dark films stay subtle, bright scenes glow. Turn off to use Gamma."
             });
@@ -370,20 +489,71 @@ namespace TizenAmbilight.Settings
             {
                 Key = "gamma", Title = "Gamma", Kind = ItemKind.Number, Min = 1.0, Max = 4.0, Default = 1.5,
                 Step = 0.05, BigStep = 0.5, Decimals = 2,
-                Dimmed = m => m.GetToggle(m.Find("adaptiveGamma")),
+                Dimmed = m => m.GetString(m.Find("colourPreset")) != "0" || m.GetToggle(m.Find("adaptiveGamma")),
                 Help = "Brightness curve when Auto Brightness is off. Lower is brighter in dark scenes."
             });
             picture.Items.Add(new SettingItem
             {
-                Key = "saturation", Title = "Colour", Kind = ItemKind.Number, Min = 0, Max = 2.0, Default = 1.0,
+                Dimmed = colByPreset, Key = "saturation", Title = "Colour", Kind = ItemKind.Number, Min = 0, Max = 2.0, Default = 1.0,
                 Step = 0.05, BigStep = 0.25, Decimals = 2,
                 Help = "Colour intensity of the LEDs. 1.00 matches the picture; up to about 1.40 for a more vivid look."
             });
             picture.Items.Add(new SettingItem
             {
+                Key = "yellowFix", Title = "Gelb-Korrektur", Kind = ItemKind.Number, Min = 0, Max = 0.70, Default = 0,
+                Step = 0.05, BigStep = 0.10, Decimals = 2, ZeroLabel = "Aus",
+                Help = "Nimmt Grün nur bei Gelb- und Orangetönen zurück, wo der Streifen grünstichig wirkt. " +
+                       "Reines Grün, Rot, Blau und Weiß bleiben unverändert. Üblich 0,20-0,40. Testmuster 'Weiß / Gelb / Orange' starten und hier einstellen."
+            });
+            foreach (var wb in new[] { new[] { "whiteR", "Weißabgleich Rot" }, new[] { "whiteG", "Weißabgleich Grün" }, new[] { "whiteB", "Weißabgleich Blau" } })
+            {
+                picture.Items.Add(new SettingItem
+                {
+                    Key = wb[0], Title = wb[1], Kind = ItemKind.Number, Min = 0.30, Max = 1.50, Default = 1.0,
+                    Step = 0.02, BigStep = 0.10, Decimals = 2,
+                    Help = "Helligkeit dieses LED-Kanals. Gelb zu grün: Grün senken (etwa 0,70-0,85). Weiß zu blau: Blau senken. " +
+                           "Gilt für alle Quellen und Profile. Testmuster 'Weiß / Gelb / Orange' starten und hier einstellen."
+                });
+            }
+            picture.Items.Add(new SettingItem
+            {
+                Key = "videoPreset", Title = "Video Preset", Kind = ItemKind.Choice,
+                Choices = new[] { "0", "1", "2", "3" }, ChoiceLabels = new[] { "Custom", "Film", "Standard", "Gaming" },
+                DefaultChoice = "0",
+                Help = "For videos, games and TV. Film is calmer, Gaming reacts fastest. Custom uses Response Speed below."
+            });
+            picture.Items.Add(new SettingItem
+            {
+                Dimmed = m => m.GetString(m.Find("videoPreset")) != "0",
                 Key = "alpha", Title = "Response Speed", Kind = ItemKind.Number, Min = 0.02, Max = 1.0, Default = 0.25,
                 Step = 0.01, BigStep = 0.1, Decimals = 2,
                 Help = "How quickly the LEDs follow the picture. Lower is smoother; scene cuts always react fast."
+            });
+            picture.Items.Add(new SettingItem
+            {
+                Dimmed = colByPreset, Key = "spatial", Title = "Colour Blend", Kind = ItemKind.Number, Min = 0, Max = 1.0, Default = 0.5,
+                Step = 0.05, BigStep = 0.25, Decimals = 2, ZeroLabel = "Off",
+                Help = "Blends neighbouring zones into one soft halo. Lower keeps separate colours (red left, blue right) apart and more vivid."
+            });
+            picture.Items.Add(new SettingItem
+            {
+                Dimmed = colByPreset, Key = "black", Title = "Black Level", Kind = ItemKind.Number, Min = 0, Max = 60, Default = 12,
+                Step = 1, BigStep = 5,
+                Help = "Values below this stay off. Lower shows more of dark, coloured scenes; raise it only if black scenes glow."
+            });
+            picture.Items.Add(new SettingItem
+            {
+                Dimmed = m => m.GetString(m.Find("videoPreset")) != "0",
+                Key = "videoCalm", Title = "Still Picture Calm", Kind = ItemKind.Number, Min = 0, Max = 40, Default = 3,
+                Step = 1, BigStep = 5, ZeroLabel = "Off",
+                Help = "Videos, games and TV: ignores tiny changes up to this size, so a still picture stays still. 3 to 6."
+            });
+            picture.Items.Add(new SettingItem
+            {
+                Dimmed = m => m.GetString(m.Find("videoPreset")) != "0",
+                Key = "videoCut", Title = "Scene Cut Threshold", Kind = ItemKind.Number, Min = 0, Max = 255, Default = 40,
+                Step = 2, BigStep = 20,
+                Help = "Videos, games and TV: how much one zone must change to follow quickly. Higher is calmer."
             });
             picture.Items.Add(new SettingItem
             {
@@ -408,6 +578,75 @@ namespace TizenAmbilight.Settings
                 Help = "Higher is more fluid but uses more of the TV's processor. 25 looks continuous."
             });
             cats.Add(picture);
+
+            var stream = new Category { Title = "Streaming", Description = "Netflix, Disney+ and other protected apps, where only a few points can be measured." };
+            Func<SettingsModel, bool> ppiByPreset = m => m.GetString(m.Find("ppiPreset")) != "0";
+            stream.Items.Add(new SettingItem
+            {
+                Key = "ppiPreset", Title = "Streaming Preset", Kind = ItemKind.Choice,
+                Choices = new[] { "1", "2", "3", "4", "0" }, ChoiceLabels = new[] { "Calm", "Balanced", "Lively", "Responsive", "Custom" },
+                DefaultChoice = "2",
+                Help = "Calm is the most restful, Responsive follows quickest; every preset glides smoothly into a new scene. Custom uses the values below."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Dimmed = ppiByPreset, Key = "ppiAlpha", Title = "Streaming Smoothness", Kind = ItemKind.Number, Min = 0.02, Max = 1.0, Default = 0.12,
+                Step = 0.01, BigStep = 0.1, Decimals = 2,
+                Help = "How quickly the LEDs follow protected streaming apps. Lower is calmer: 0.12 glides over about a third of a second, 0.06 over half a second."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Dimmed = ppiByPreset, Key = "ppiDespike", Title = "Ignore Single Glitches", Kind = ItemKind.Toggle, Default = 1,
+                Help = "Uses the middle of the last three measurements, so one wrong reading never reaches the LEDs. Adds one measurement of delay."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Dimmed = ppiByPreset, Key = "ppiDeadband", Title = "Still Picture Calm", Kind = ItemKind.Number, Min = 0, Max = 40, Default = 3,
+                Step = 1, BigStep = 5, ZeroLabel = "Off",
+                Help = "Ignores tiny changes up to this size, so measurement noise on a still picture does not flicker. 3 to 6 is enough."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Dimmed = ppiByPreset, Key = "ppiPunch", Title = "Flash on Scene Cuts", Kind = ItemKind.Toggle, Default = 0,
+                Help = "A short brightness boost on hard cuts. Off keeps streaming calm."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Dimmed = ppiByPreset, Key = "ppiCutAlpha", Title = "Scene Change Speed", Kind = ItemKind.Number, Min = 0.02, Max = 1.0, Default = 0.25,
+                Step = 0.01, BigStep = 0.1, Decimals = 2,
+                Help = "How fast the LEDs glide into a new scene. 0.25 crossfades in about a fifth of a second; lower is softer."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Dimmed = ppiByPreset, Key = "ppiAlphaCut", Title = "Scene Cut Threshold", Kind = ItemKind.Number, Min = 0, Max = 200, Default = 60,
+                Step = 2, BigStep = 20, Unit = "", 
+                Help = "How much one spot must change to count as new (a scene cut or a streak along the edge); it then glides in at Scene Change Speed. Lower catches more; 200 means never."
+            });
+            cats.Add(stream);
+
+            var profiles = new Category { Title = "Profiles", Description = "Lädt eine komplette Einstellung auf einmal. Danach kannst du alles weiter anpassen." };
+            foreach (var p in Profiles)
+                profiles.Items.Add(new SettingItem { Key = "_profile:" + p.Id, Title = p.Title, Kind = ItemKind.Action, Help = p.Help });
+            cats.Insert(1, profiles);
+
+            var smooth = new Category { Title = "Glättungs-Test", Description = "Testmuster auf dem LED-Streifen. Läuft weiter, während du in Picture oder Streaming Werte änderst, bis du es auf Aus stellst." };
+            smooth.Items.Add(new SettingItem
+            {
+                Key = SmoothTestKey, Title = "Testmuster", Kind = ItemKind.Choice, Transient = true, DefaultChoice = "0",
+                Choices = new[] { "0", "1", "2", "3", "4", "5", "6" },
+                ChoiceLabels = new[] { "Aus", "Lauflicht (Bild/PS5)", "Lauflicht (Streaming)",
+                                       "Farbwechsel + Rauschen (Bild/PS5)", "Farbwechsel + Rauschen (Streaming)", "Lauflicht ungeglättet",
+                                       "Weiß / Gelb / Orange (Weißabgleich)" },
+                Help = "Lauflicht: ein Punkt kreist um den Fernseher, gute Glättung zieht einen weichen Schweif nach. " +
+                       "Farbwechsel + Rauschen: alle 3 s neue Farbe, dazwischen soll das Licht ruhig stehen. " +
+                       "'Streaming' rechnet mit Netflix-Timing. Das Muster läuft auf allen Seiten weiter, bis du hier Aus wählst."
+            });
+            smooth.Items.Add(new SettingItem
+            {
+                Key = "_smoothInfo", Title = "Wirkt sofort", Kind = ItemKind.Info,
+                Info = m => "Testmuster wählen, dann in Picture/Streaming Werte ändern"
+            });
+            cats.Insert(2, smooth);
 
             var support = new Category { Title = "Support", Description = "Advanced options, reset and version information." };
             support.Items.Add(new SettingItem

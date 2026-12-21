@@ -488,8 +488,11 @@ namespace TizenAmbilight
             // accepts 0..4) and means "no chroma", but forcing it to 1.0 made the setting silently do
             // nothing. Negative would INVERT the chroma axes, which is never intended.
             if (saturation < 0) saturation = 0;
-            double u = 128.0 + (U - 128.0) * saturation;
-            double v = 128.0 + (V - 128.0) * saturation;
+            // Saturation is applied AFTER the conversion to 709 RGB (see ApplySaturation). Scaling U/V
+            // here, in the BT.2020 code domain, pushed saturated colours past the clamps and out of the
+            // 709 gamut; the gamut map then pulled them back toward white with a BLUE bias, so a red
+            // picture came out pink (measured 255,0,0 -> 255,90,100 at saturation 1.4).
+            double u = U, v = V;
 
             int R, G, B;
             if (hdr)
@@ -538,7 +541,10 @@ namespace TizenAmbilight
                 R = (298 * yy + 409 * vv + 128) >> 8;
                 G = (298 * yy - 100 * uu - 208 * vv + 128) >> 8;
                 B = (298 * yy + 516 * uu + 128) >> 8;
+                R = Clamp255(R); G = Clamp255(G); B = Clamp255(B);
             }
+
+            if (saturation != 1.0) ApplySaturation(ref R, ref G, ref B, saturation);
 
             R = (int)Math.Round(R * kr);
             G = (int)Math.Round(G * kg);
@@ -559,6 +565,29 @@ namespace TizenAmbilight
         ///
         /// Extracted as its own method so the HDR path can decode per PIXEL (unbiased) and then apply
         /// the gamut to the zone mean, rather than being forced to do everything per pixel.</summary>
+        /// <summary>Expand chroma about the 709 luma, in the output code domain, by at most as much as
+        /// keeps every channel inside 0..255: the hue never changes, a colour already at the gamut edge
+        /// simply stays where it is.</summary>
+        public static void ApplySaturation(ref int R, ref int G, ref int B, double sat)
+        {
+            double L = 0.2126 * R + 0.7152 * G + 0.0722 * B;
+            double k = sat;
+            if (k > 1.0)
+            {
+                int[] ch = { R, G, B };
+                foreach (int c in ch)
+                {
+                    double d = c - L;
+                    if (d > 1e-6 && L + d * k > 255.0) k = Math.Min(k, (255.0 - L) / d);
+                    if (d < -1e-6 && L + d * k < 0.0) k = Math.Min(k, L / -d);
+                }
+                if (k < 1.0) k = 1.0;
+            }
+            R = Clamp255(L + (R - L) * k);
+            G = Clamp255(L + (G - L) * k);
+            B = Clamp255(L + (B - L) * k);
+        }
+
         public static void ApplyGamut709(ref int R, ref int G, ref int B)
         {
             double rl = Math.Pow(R / 255.0, 2.4);
@@ -568,27 +597,15 @@ namespace TizenAmbilight
             double g7 = -0.1246 * rl + 1.1329 * gl - 0.0083 * bl;
             double b7 = -0.0182 * rl - 0.1006 * gl + 1.1187 * bl;
 
-            // SOFT GAMUT MAP. Widening into 709 pushes saturated BT.2020 colours OUTSIDE the 709 gamut,
-            // i.e. negative linear channels. Clamping those to zero CRUSHES them (measured 11-34% of
-            // zones losing a channel to black = lost shadow detail). Desaturate toward the colour's own
-            // luminance by the SMALLEST amount that brings it back in gamut: hue survives, nothing is
-            // crushed.
-            double lum = 0.2126 * r7 + 0.7152 * g7 + 0.0722 * b7;
-            double t = 0.0;
-            double dc;
-            dc = r7; if (dc < 0.0) { double need = (lum - dc) > 1e-9 ? (-dc) / (lum - dc) : 1.0; if (need > t) t = need; }
-            dc = g7; if (dc < 0.0) { double need = (lum - dc) > 1e-9 ? (-dc) / (lum - dc) : 1.0; if (need > t) t = need; }
-            dc = b7; if (dc < 0.0) { double need = (lum - dc) > 1e-9 ? (-dc) / (lum - dc) : 1.0; if (need > t) t = need; }
-            dc = r7; if (dc > 1.0) { double need = (lum - dc) < -1e-9 ? (dc - 1.0) / (dc - lum) : 1.0; if (need > t) t = need; }
-            dc = g7; if (dc > 1.0) { double need = (lum - dc) < -1e-9 ? (dc - 1.0) / (dc - lum) : 1.0; if (need > t) t = need; }
-            dc = b7; if (dc > 1.0) { double need = (lum - dc) < -1e-9 ? (dc - 1.0) / (dc - lum) : 1.0; if (need > t) t = need; }
-            if (t > 1.0) t = 1.0;
-            r7 = r7 + (lum - r7) * t;
-            g7 = g7 + (lum - g7) * t;
-            b7 = b7 + (lum - b7) * t;
-            if (r7 < 0.0) r7 = 0.0; else if (r7 > 1.0) r7 = 1.0;
-            if (g7 < 0.0) g7 = 0.0; else if (g7 > 1.0) g7 = 1.0;
-            if (b7 < 0.0) b7 = 0.0; else if (b7 > 1.0) b7 = 1.0;
+            // HUE-PRESERVING GAMUT MAP. Negative channels are dropped (the 709 strip cannot show them
+            // anyway) and an overshoot above 1 scales all three channels down together. The previous
+            // map desaturated toward luminance instead; for a saturated red that ADDED green and even
+            // more blue, which turned red into pink and orange into salmon.
+            if (r7 < 0.0) r7 = 0.0;
+            if (g7 < 0.0) g7 = 0.0;
+            if (b7 < 0.0) b7 = 0.0;
+            double mx = Math.Max(r7, Math.Max(g7, b7));
+            if (mx > 1.0) { r7 /= mx; g7 /= mx; b7 /= mx; }
             R = Clamp255(255.0 * Math.Pow(r7, 1.0 / 2.4));
             G = Clamp255(255.0 * Math.Pow(g7, 1.0 / 2.4));
             B = Clamp255(255.0 * Math.Pow(b7, 1.0 / 2.4));

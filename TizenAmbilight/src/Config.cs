@@ -26,6 +26,20 @@ namespace TizenAmbilight
             public double AlphaCut;     // mean per-channel frame delta above which we react FAST
             public double AlphaFast;    // alpha used for those frames (scene cuts)
             public double Spatial;      // perimeter neighbour blend, 0 = off
+            // ---- calm streaming (DRM sampler) mode ----
+            public double PpiAlpha;     // smoothing on sampler frames only (lower = calmer)
+            public double PpiAlphaCut;  // delta that counts as a scene cut on sampler frames
+            public double PpiCutAlpha;  // smoothing used for a scene cut on sampler frames (glide, not snap)
+            public bool PpiPunch;       // cut punch on sampler frames
+            public bool PpiDespike;     // median of the last three measurements per zone
+            public int PpiDeadband;     // ignore per-channel changes up to this size on sampler frames
+            public int PpiPreset;       // 0 = individual values, 1 calm, 2 balanced, 3 responsive
+            public int VideoPreset;     // 0 = individual values, 1 film, 2 standard, 3 gaming
+            public int ColourPreset;    // 0 = individual values, 1 natural, 2 vivid, 3 intense
+            public bool VideoGlide;     // per-zone floating-point glide on the full picture too
+            public bool PpiGlide;       // per-zone floating-point glide on sampler frames (0 = original whole-frame EMA)
+            public int VideoCalm;       // still-picture deadband on the full picture
+            public double VideoCut;     // per-zone change that counts as new on the full picture
             // ---- letterbox / pillarbox handling ----
             public bool Bars;           // master switch for black-bar detection
             public bool BarRows;        // also test ROWS (letterbox); see the ReadConfig note
@@ -50,6 +64,7 @@ namespace TizenAmbilight
             public double AdaptTauS;            // EMA time constant of the adaptation
             public int TargetFps;               // cap on the capture rate; 0 = uncapped
             public double WhiteR, WhiteG, WhiteB;   // per-channel white balance
+            public double YellowFix;                // green taken back in yellow/orange only (WledOutput)
             public double BandFrac;
             // ---- endpoints. Empty = that feature is off; nothing is sent anywhere by default. ----
             public string WledIp;
@@ -370,6 +385,43 @@ namespace TizenAmbilight
             if (c.AlphaFast < 0.02) c.AlphaFast = 0.02;
             if (c.AlphaFast > 1.0) c.AlphaFast = 1.0;
             if (c.AlphaFast < c.Alpha) c.AlphaFast = c.Alpha;
+            // Calm streaming mode. Applies only while the hardware sampler carries the strip (DRM
+            // content); the video-plane path (YouTube, games, TV) keeps alpha/alphaCut/punch.
+            c.PpiAlpha = PrefDouble("ppiAlpha", 0.12);
+            if (c.PpiAlpha < 0.02) c.PpiAlpha = 0.02;
+            if (c.PpiAlpha > 1.0) c.PpiAlpha = 1.0;
+            c.PpiAlphaCut = PrefDouble("ppiAlphaCut", 60);
+            if (c.PpiAlphaCut < 0) c.PpiAlphaCut = 0;
+            c.PpiCutAlpha = PrefDouble("ppiCutAlpha", 0.25);
+            if (c.PpiCutAlpha < 0.02) c.PpiCutAlpha = 0.02;
+            if (c.PpiCutAlpha > 1.0) c.PpiCutAlpha = 1.0;
+            c.PpiPunch = PrefInt("ppiPunch", 0) != 0;
+            c.PpiDespike = PrefInt("ppiDespike", 1) != 0;
+            c.PpiDeadband = Math.Max(0, Math.Min(40, PrefInt("ppiDeadband", 3)));
+
+            // ---- presets: a preset overrides the individual values; 0 = use the individual values ----
+            c.PpiPreset = Math.Max(0, Math.Min(4, PrefInt("ppiPreset", 2)));
+            switch (c.PpiPreset)
+            {   // still-picture smoothing / scene-cut threshold / scene-cut glide / still-picture calm
+                // the threshold is PER ZONE (largest channel change), so it sits higher than the old whole-frame mean
+                case 1: c.PpiAlpha = 0.07; c.PpiAlphaCut = 70; c.PpiCutAlpha = 0.15; c.PpiDeadband = 6; break; // calm
+                case 2: c.PpiAlpha = 0.09; c.PpiAlphaCut = 55; c.PpiCutAlpha = 0.22; c.PpiDeadband = 5; break; // balanced
+                case 3: c.PpiAlpha = 0.12; c.PpiAlphaCut = 45; c.PpiCutAlpha = 0.30; c.PpiDeadband = 3; break; // lively
+                case 4: c.PpiAlpha = 0.16; c.PpiAlphaCut = 35; c.PpiCutAlpha = 0.45; c.PpiDeadband = 2; break; // responsive
+            }
+            if (c.PpiPreset > 0) { c.PpiDespike = c.PpiPreset < 4; c.PpiPunch = false; }
+            c.VideoGlide = PrefInt("videoGlide", 1) != 0;
+            c.PpiGlide = PrefInt("ppiGlide", 1) != 0;
+            c.VideoCalm = Math.Max(0, Math.Min(40, PrefInt("videoCalm", 3)));
+            c.VideoCut = Math.Max(0, Math.Min(255, PrefDouble("videoCut", 40)));
+            c.VideoPreset = Math.Max(0, Math.Min(3, PrefInt("videoPreset", 0)));
+            switch (c.VideoPreset)
+            {
+                // AlphaFast is the glide speed for a zone that changes by more than VideoCut (per zone)
+                case 1: c.Alpha = 0.12; c.AlphaCut = 28; c.AlphaFast = 0.25; c.VideoCut = 70; c.VideoCalm = 5; break; // film (punch off below)
+                case 2: c.Alpha = 0.18; c.AlphaCut = 24; c.AlphaFast = 0.35; c.VideoCut = 55; c.VideoCalm = 4; break; // standard (punch off below)
+                case 3: c.Alpha = 0.30; c.AlphaCut = 18; c.AlphaFast = 0.50; c.VideoCut = 40; c.VideoCalm = 3; break; // gaming
+            }
             // 0.50 because the blur is applied once per frame to an output copy. It used to be applied
             // in place to the EMA state, so it compounded frame over frame and a smaller number gave
             // a far wider halo than it suggested.
@@ -396,6 +448,7 @@ namespace TizenAmbilight
             c.Punch = PrefDouble("punch", 0.15);
             if (c.Punch < 0) c.Punch = 0;
             if (c.Punch > 1.0) c.Punch = 1.0;
+            if (c.VideoPreset == 1 || c.VideoPreset == 2) c.Punch = 0;
             c.PunchFrames = PrefInt("punchFrames", 5);
             if (c.PunchFrames < 0) c.PunchFrames = 0;
             if (c.PunchFrames > 60) c.PunchFrames = 60;
@@ -434,6 +487,9 @@ namespace TizenAmbilight
             c.WhiteR = Math.Max(0.1, Math.Min(4.0, PrefDouble("whiteR", 1.0)));
             c.WhiteG = Math.Max(0.1, Math.Min(4.0, PrefDouble("whiteG", 1.0)));
             c.WhiteB = Math.Max(0.1, Math.Min(4.0, PrefDouble("whiteB", 1.0)));
+            WledOutput.WhiteR = c.WhiteR; WledOutput.WhiteG = c.WhiteG; WledOutput.WhiteB = c.WhiteB;
+            c.YellowFix = Math.Max(0.0, Math.Min(0.7, PrefDouble("yellowFix", 0.0)));
+            WledOutput.YellowFix = c.YellowFix;
             c.BandFrac = PrefDouble("bandFrac", 0.08);
             if (c.BandFrac <= 0.0) c.BandFrac = 0.08;
             if (c.BandFrac > 0.5) c.BandFrac = 0.5;
@@ -477,6 +533,14 @@ namespace TizenAmbilight
             c.JpegQuality = PrefInt("jpegQuality", CaptureApi.JpegQuality);
             if (c.JpegQuality < 1) c.JpegQuality = 1;
             if (c.JpegQuality > 100) c.JpegQuality = 100;
+            // Colour style preset: overrides the individual picture values; 0 = use them.
+            c.ColourPreset = Math.Max(0, Math.Min(3, PrefInt("colourPreset", 0)));
+            switch (c.ColourPreset)
+            {
+                case 1: c.Spatial = 0.50; c.Saturation = 1.00; c.AdaptiveGamma = true;  c.Gamma = 1.5; c.Black = 12; break; // natural (original)
+                case 2: c.Spatial = 0.20; c.Saturation = 1.40; c.AdaptiveGamma = false; c.Gamma = 1.3; c.Black = 8;  break; // vivid
+                case 3: c.Spatial = 0.10; c.Saturation = 1.70; c.AdaptiveGamma = false; c.Gamma = 1.2; c.Black = 6;  break; // intense
+            }
             return c;
         }
 

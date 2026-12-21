@@ -17,7 +17,7 @@ namespace TizenAmbilight.Settings
     sealed class SettingsApp : NUIApplication
     {
         const string ServiceAppId = "dev.ritwickverma.TizenAmbilight";
-        const float PageX = 680, ListY = 230, ListH = 672, HelpY = 930;
+        const float PageX = 680, ListY = 230, ListH = 616, HelpY = 876;
         const float CatY = 250, CatH = 84;
 
         sealed class Page
@@ -113,7 +113,10 @@ namespace TizenAmbilight.Settings
 
             _pageTitle = Theme.Label("", 44, Theme.TextPrimary, PageX + 40, 80, 1160, 64);
             root.Add(_pageTitle);
-            _pageDesc = Theme.Label("", 26, Theme.TextSecondary, PageX + 40, 150, 1160, 44);
+            _pageDesc = Theme.Label("", 26, Theme.TextSecondary, PageX + 40, 146, 1160, 76);
+            _pageDesc.MultiLine = true;
+            _pageDesc.Ellipsis = false;
+            _pageDesc.VerticalAlignment = VerticalAlignment.Top;
             root.Add(_pageDesc);
 
             foreach (var c in _model.Categories)
@@ -142,7 +145,7 @@ namespace TizenAmbilight.Settings
             }
 
             root.Add(Theme.Box(PageX + 40, HelpY - 24, Row.Width - 40, 2, Theme.Track));
-            _help = Theme.Label("", 26, Theme.TextSecondary, PageX + 40, HelpY, Row.Width - 40, 120);
+            _help = Theme.Label("", 26, Theme.TextSecondary, PageX + 40, HelpY, Row.Width - 40, 1072 - HelpY);
             _help.MultiLine = true;
             _help.Ellipsis = false;
             _help.VerticalAlignment = VerticalAlignment.Top;
@@ -186,6 +189,11 @@ namespace TizenAmbilight.Settings
             _statusDot.BackgroundColor = Theme.Hex(fresh ? Theme.Positive : Theme.Negative);
             if (!fresh && (DateTime.UtcNow - _model.OpenedUtc).TotalSeconds < 10) _statusDot.BackgroundColor = Theme.Hex(Theme.TextSecondary);
             _statusText.Text = fresh ? "Service running" : "Service not connected";
+            if (fresh && SmoothTestRunning())
+            {
+                _statusDot.BackgroundColor = Theme.Hex(Theme.Accent);
+                _statusText.Text = "Testmuster läuft";
+            }
         }
 
         void FocusItem(int i)
@@ -251,6 +259,14 @@ namespace TizenAmbilight.Settings
                 case ItemKind.Ip: Open(new IpPopup(_model, it, Changed)); break;
                 case ItemKind.Choice: Open(new ChoicePopup(_model, it, Changed)); break;
                 case ItemKind.Action:
+                    if (it.Key.StartsWith("_profile:", StringComparison.Ordinal))
+                    {
+                        string id = it.Key.Substring("_profile:".Length);
+                        Open(new ConfirmPopup("Profil laden: " + it.Title,
+                            it.Help + " Die Werte werden sofort übernommen.", "Laden",
+                            () => { _model.LoadProfile(id); Changed(); }));
+                        break;
+                    }
                     if (it.Key == "_reset")
                         Open(new ConfirmPopup("Reset Settings",
                             "Every setting changed here goes back to the value installed with the app. " +
@@ -323,6 +339,10 @@ namespace TizenAmbilight.Settings
             var test = _model.Find(SettingsModel.TestKey);
             bool onLayout = test != null && _model.Categories[_cat].Items.Contains(test);
             string beat = onLayout && _model.GetToggle(test) ? UserSettings.HeartbeatTest : UserSettings.HeartbeatOpen;
+            // The smoothing / white balance test stays on on EVERY page until it is set back to "Aus"
+            // (or the app closes), so values can be changed in Picture/Streaming while it runs.
+            if (SmoothTestRunning())
+                beat = UserSettings.HeartbeatSmooth + _model.GetString(_model.Find(SettingsModel.SmoothTestKey));
             try
             {
                 UserSettings.WriteText(Path.Combine(_dataDir, UserSettings.HeartbeatFileName), beat);
@@ -331,6 +351,12 @@ namespace TizenAmbilight.Settings
             {
                 Tizen.Log.Warn("AMBSET", "heartbeat: " + e.Message);
             }
+        }
+
+        bool SmoothTestRunning()
+        {
+            var smooth = _model.Find(SettingsModel.SmoothTestKey);
+            return smooth != null && _model.GetString(smooth) != "0";
         }
 
         void StopHeartbeat()
