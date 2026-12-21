@@ -42,7 +42,7 @@ picture. With the upstream build this looked restless on my TV:
    and colour style (Natural / Vivid / Intense), or *Custom* with every value adjustable.
 6. **Colour correction for green-heavy strips:** `whiteG` and `yellowFix` take green back in whites and
    in yellow/orange, for COB strips whose green chips are stronger than red.
-7. **Smoothing test page** in the Settings app (*Glättungs-Test*): moving test patterns on the strip
+7. **Smoothing test page** in the Settings app: moving test patterns on the strip
    that keep running while you change values, so you can tune by eye.
 
 Everything is adjustable on the TV in the **TizenAmbilightZen Settings** app, on the new *Streaming* page and

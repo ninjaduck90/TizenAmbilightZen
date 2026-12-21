@@ -292,7 +292,7 @@ namespace TizenAmbilight.Settings
             if (fresh && SmoothTestRunning())
             {
                 _statusDot.BackgroundColor = Theme.Hex(Theme.Accent);
-                _statusText.Text = "Testmuster läuft";
+                _statusText.Text = "Test pattern running";
             }
         }
 
@@ -362,8 +362,8 @@ namespace TizenAmbilight.Settings
                     if (it.Key.StartsWith("_profile:", StringComparison.Ordinal))
                     {
                         string id = it.Key.Substring("_profile:".Length);
-                        Open(new ConfirmPopup("Profil laden: " + it.Title,
-                            it.Help + " Die Werte werden sofort übernommen.", "Laden",
+                        Open(new ConfirmPopup("Load profile: " + it.Title,
+                            it.Help + " The values apply straight away.", "Load",
                             () => { _model.LoadProfile(id); Changed(); }));
                         break;
                     }
@@ -453,7 +453,7 @@ namespace TizenAmbilight.Settings
             var test = _model.Find(SettingsModel.TestKey);
             bool onLayout = test != null && _model.Categories[_cat].Items.Contains(test);
             string beat = onLayout && _model.GetToggle(test) ? UserSettings.HeartbeatTest : UserSettings.HeartbeatOpen;
-            // The smoothing / white balance test stays on on EVERY page until it is set back to "Aus"
+            // The smoothing / white balance test stays on on EVERY page until it is set back to "Off"
             // (or the app closes), so values can be changed in Picture/Streaming while it runs.
             if (SmoothTestRunning())
                 beat = UserSettings.HeartbeatSmooth + _model.GetString(_model.Find(SettingsModel.SmoothTestKey));

@@ -8,7 +8,7 @@ basiert. Diese Version von [ninjaduck90](https://github.com/ninjaduck90) ergänz
   Ruhe bei Standbildern (Deadband), Helligkeitsschub bei Schnitten an/aus.
 * **Presets** für Streaming, Bild (Film/Standard/Gaming) und Farbstil.
 * **Farbkorrektur** für Streifen mit starkem Grün (`whiteG`, `yellowFix`).
-* **Glättungs-Test** mit Testmustern auf dem LED-Streifen.
+* **Smoothing Test** (Testmuster auf dem LED-Streifen).
 * YouTube, Jellyfin, Gaming (ganzes Bild) laufen über den Vollbild-Pfad.
 * IP, Port, LED-Anzahl, LEDs pro Seite, Start und Richtung sind in der Settings-App änderbar.
 

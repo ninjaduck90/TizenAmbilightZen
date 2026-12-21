@@ -257,8 +257,8 @@ namespace TizenAmbilight.Settings
 
         public static readonly Profile[] Profiles =
         {
-            new Profile { Id = "original", Title = "Original (ohne Änderungen)",
-                Help = "Verhält sich wie die unveränderte App: ursprüngliche Glättung, kein Glitch-Filter, keine Standbild-Ruhe, 24 Punkte, natürliche Farben.",
+            new Profile { Id = "original", Title = "Original (unchanged)",
+                Help = "Behaves like the unmodified app: original smoothing, no glitch filter, no still-picture calm, 24 points, natural colours.",
                 Values = new Dictionary<string, object>(StringComparer.Ordinal)
                 {
                     { "ppiPreset", "0" }, { "colourPreset", "1" }, { "videoPreset", "0" },
@@ -268,23 +268,23 @@ namespace TizenAmbilight.Settings
                     { "ppiDeadband", 0.0 }, { "ppiDespike", 0.0 }, { "ppiPunch", 1.0 },
                     { "videoCalm", 0.0 }, { "staleMs", 6000.0 },
                 } },
-            new Profile { Id = "ruhig", Title = "Ruhig",
-                Help = "Sehr ruhig, weiche Farben. Streaming: 12 Punkte, Glättung 0.07. Bild: Glättung 0.10, Ruhe 6. Mischen 0.50, Farbe 1.10.",
+            new Profile { Id = "ruhig", Title = "Calm",
+                Help = "Very calm, soft colours. Streaming: 12 points, smoothing 0.07. Picture: smoothing 0.10, calm 6. Blend 0.50, colour 1.10.",
                 Values = P(12, 0.07, 0.15, 70, 6, 1, 0.50, 1.10, 1, 1.5, 12, 0.10, 0.22, 75, 6) },
-            new Profile { Id = "ausgewogen", Title = "Ausgewogen",
-                Help = "Ruhig mit kräftigeren Farben. 16 Punkte, Glättung 0.09, Szenenwechsel 0.25, Mischen 0.35, Farbe 1.30.",
+            new Profile { Id = "ausgewogen", Title = "Balanced",
+                Help = "Calm with stronger colours. 16 points, smoothing 0.09, scene change 0.25, blend 0.35, colour 1.30.",
                 Values = P(16, 0.09, 0.22, 55, 5, 1, 0.35, 1.30, 0, 1.3, 8, 0.12, 0.28, 65, 5) },
-            new Profile { Id = "lebendig-ruhig", Title = "Lebendig, beruhigt",
-                Help = "Reagiert wie Lively, aber ohne Zittern. 16 Punkte, Glättung 0.12, Szenenwechsel 0.30, Schwelle 28, Ruhe 6, Mischen 0.35, Farbe 1.40.",
+            new Profile { Id = "lebendig-ruhig", Title = "Lively, calmed",
+                Help = "Reacts like Lively, but without jitter. 16 points, smoothing 0.12, scene change 0.30, threshold 28, calm 6, blend 0.35, colour 1.40.",
                 Values = P(16, 0.12, 0.28, 50, 6, 1, 0.35, 1.40, 0, 1.3, 8, 0.15, 0.32, 60, 5) },
-            new Profile { Id = "lebendig", Title = "Lebendig",
-                Help = "Schnell und detailreich. 20 Punkte, Glättung 0.12, Szenenwechsel 0.35, Schwelle 22, Ruhe 3, Mischen 0.20, Farbe 1.40.",
+            new Profile { Id = "lebendig", Title = "Lively",
+                Help = "Fast and detailed. 20 points, smoothing 0.12, scene change 0.35, threshold 22, calm 3, blend 0.20, colour 1.40.",
                 Values = P(20, 0.12, 0.33, 40, 3, 1, 0.20, 1.40, 0, 1.3, 8, 0.20, 0.40, 50, 3) },
-            new Profile { Id = "kraeftig", Title = "Kräftig",
-                Help = "Sehr kräftige, getrennte Farben bei ruhiger Bewegung. 20 Punkte, Glättung 0.12, Ruhe 6, Mischen 0.15, Farbe 1.70.",
+            new Profile { Id = "kraeftig", Title = "Vivid",
+                Help = "Very strong, separate colours with calm movement. 20 points, smoothing 0.12, calm 6, blend 0.15, colour 1.70.",
                 Values = P(20, 0.12, 0.28, 50, 6, 1, 0.15, 1.70, 0, 1.2, 6, 0.15, 0.32, 60, 5) },
             new Profile { Id = "maximal", Title = "Maximal",
-                Help = "So schnell und bunt wie möglich, auch kurze Effekte. 24 Punkte, kein Glitch-Filter, Mischen 0.10, Farbe 1.70.",
+                Help = "As fast and colourful as possible, short effects too. 24 points, no glitch filter, blend 0.10, colour 1.70.",
                 Values = P(24, 0.16, 0.45, 30, 2, 0, 0.10, 1.70, 0, 1.2, 6, 0.30, 0.55, 40, 2) },
         };
 
@@ -537,19 +537,19 @@ namespace TizenAmbilight.Settings
             });
             picture.Items.Add(new SettingItem
             {
-                Key = "yellowFix", Title = "Gelb-Korrektur", Kind = ItemKind.Number, Min = 0, Max = 0.70, Default = 0,
-                Step = 0.05, BigStep = 0.10, Decimals = 2, ZeroLabel = "Aus",
-                Help = "Nimmt Grün nur bei Gelb- und Orangetönen zurück, wo der Streifen grünstichig wirkt. " +
-                       "Reines Grün, Rot, Blau und Weiß bleiben unverändert. Üblich 0,20-0,40. Testmuster 'Weiß / Gelb / Orange' starten und hier einstellen."
+                Key = "yellowFix", Title = "Yellow Correction", Kind = ItemKind.Number, Min = 0, Max = 0.70, Default = 0,
+                Step = 0.05, BigStep = 0.10, Decimals = 2, ZeroLabel = "Off",
+                Help = "Takes green back in yellow and orange only, where the strip looks greenish. " +
+                       "Pure green, red, blue and white stay unchanged. Typical 0.20-0.40. Start the test pattern 'White / Yellow / Orange' and adjust here."
             });
-            foreach (var wb in new[] { new[] { "whiteR", "Weißabgleich Rot" }, new[] { "whiteG", "Weißabgleich Grün" }, new[] { "whiteB", "Weißabgleich Blau" } })
+            foreach (var wb in new[] { new[] { "whiteR", "White Balance Red" }, new[] { "whiteG", "White Balance Green" }, new[] { "whiteB", "White Balance Blue" } })
             {
                 picture.Items.Add(new SettingItem
                 {
                     Key = wb[0], Title = wb[1], Kind = ItemKind.Number, Min = 0.30, Max = 1.50, Default = 1.0,
                     Step = 0.02, BigStep = 0.10, Decimals = 2,
-                    Help = "Helligkeit dieses LED-Kanals. Gelb zu grün: Grün senken (etwa 0,70-0,85). Weiß zu blau: Blau senken. " +
-                           "Gilt für alle Quellen und Profile. Testmuster 'Weiß / Gelb / Orange' starten und hier einstellen."
+                    Help = "Brightness of this LED channel. Yellow too green: lower green (about 0.70-0.85). White too blue: lower blue. " +
+                           "Applies to all sources and profiles. Start the test pattern 'White / Yellow / Orange' and adjust here."
                 });
             }
             picture.Items.Add(new SettingItem
@@ -661,27 +661,27 @@ namespace TizenAmbilight.Settings
             });
             cats.Add(stream);
 
-            var profiles = new Category { Title = "Profiles", Description = "Lädt eine komplette Einstellung auf einmal. Danach kannst du alles weiter anpassen." };
+            var profiles = new Category { Title = "Profiles", Description = "Loads a complete set of values at once. You can fine-tune everything afterwards." };
             foreach (var p in Profiles)
                 profiles.Items.Add(new SettingItem { Key = "_profile:" + p.Id, Title = p.Title, Kind = ItemKind.Action, Help = p.Help });
             cats.Insert(1, profiles);
 
-            var smooth = new Category { Title = "Glättungs-Test", Description = "Testmuster auf dem LED-Streifen. Läuft weiter, während du in Picture oder Streaming Werte änderst, bis du es auf Aus stellst." };
+            var smooth = new Category { Title = "Smoothing Test", Description = "Test patterns on the LED strip. They keep running while you change values in Picture or Streaming, until you set them to Off." };
             smooth.Items.Add(new SettingItem
             {
-                Key = SmoothTestKey, Title = "Testmuster", Kind = ItemKind.Choice, Transient = true, DefaultChoice = "0",
+                Key = SmoothTestKey, Title = "Test Pattern", Kind = ItemKind.Choice, Transient = true, DefaultChoice = "0",
                 Choices = new[] { "0", "1", "2", "3", "4", "5", "6" },
-                ChoiceLabels = new[] { "Aus", "Lauflicht (Bild/PS5)", "Lauflicht (Streaming)",
-                                       "Farbwechsel + Rauschen (Bild/PS5)", "Farbwechsel + Rauschen (Streaming)", "Lauflicht ungeglättet",
-                                       "Weiß / Gelb / Orange (Weißabgleich)" },
-                Help = "Lauflicht: ein Punkt kreist um den Fernseher, gute Glättung zieht einen weichen Schweif nach. " +
-                       "Farbwechsel + Rauschen: alle 3 s neue Farbe, dazwischen soll das Licht ruhig stehen. " +
-                       "'Streaming' rechnet mit Netflix-Timing. Das Muster läuft auf allen Seiten weiter, bis du hier Aus wählst."
+                ChoiceLabels = new[] { "Off", "Chaser (Picture/PS5)", "Chaser (Streaming)",
+                                       "Colour Change + Noise (Picture/PS5)", "Colour Change + Noise (Streaming)", "Chaser, unsmoothed",
+                                       "White / Yellow / Orange (White Balance)" },
+                Help = "Chaser: a dot circles the TV; good smoothing pulls a soft tail behind it. " +
+                       "Colour Change + Noise: a new colour every 3 s, and the light should stay calm in between. " +
+                       "'Streaming' uses Netflix timing. The pattern keeps running on every page until you choose Off here."
             });
             smooth.Items.Add(new SettingItem
             {
-                Key = "_smoothInfo", Title = "Wirkt sofort", Kind = ItemKind.Info,
-                Info = m => "Testmuster wählen, dann in Picture/Streaming Werte ändern"
+                Key = "_smoothInfo", Title = "Applies instantly", Kind = ItemKind.Info,
+                Info = m => "Pick a test pattern, then change values in Picture/Streaming"
             });
             cats.Insert(2, smooth);
 
