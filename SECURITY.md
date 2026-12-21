@@ -2,7 +2,7 @@
 
 ## Reporting a vulnerability
 
-For this fork, use GitHub's private vulnerability reporting on [github.com/ninjaduck90/TizenAmbilight-Calm](https://github.com/ninjaduck90/TizenAmbilight-Calm/security)
+For this fork, use GitHub's private vulnerability reporting on [github.com/ninjaduck90/TizenAmbilightZen](https://github.com/ninjaduck90/TizenAmbilightZen/security)
 (`Security → Report a vulnerability`). If the issue is in code this fork did not change, please also
 report it to the original project ([GitLab](https://gitlab.com/ritwick7/TizenAmbilight)).
 

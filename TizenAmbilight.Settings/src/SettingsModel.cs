@@ -668,7 +668,7 @@ namespace TizenAmbilight.Settings
                 {
                     object v;
                     string ver = m.Status.TryGetValue("version", out v) ? v as string : null;
-                    return "TizenAmbilight" + (ver != null ? " " + ver : "") + " - github.com/ninjaduck90/TizenAmbilight-Calm (fork of dulfer/TizenAmbilight, original by Ritwick Verma)";
+                    return "TizenAmbilightZen" + (ver != null ? " " + ver : "") + " - github.com/ninjaduck90/TizenAmbilightZen (fork of dulfer/TizenAmbilight, original by Ritwick Verma)";
                 },
                 Help = "Open source, MIT licensed."
             });

@@ -1,4 +1,4 @@
-# TizenAmbilight-Calm: Bauen und Einrichten (Mac)
+# TizenAmbilightZen: Bauen und Einrichten (Mac)
 
 Fork von [dulfer/TizenAmbilight](https://github.com/dulfer/TizenAmbilight) (mit Settings-App), das
 wiederum auf dem Original [TizenAmbilight von Ritwick Verma](https://github.com/RitwickVerma/TizenAmbilight)

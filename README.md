@@ -1,4 +1,4 @@
-# TizenAmbilight-Calm (fork of TizenAmbilight)
+# TizenAmbilightZen (fork of TizenAmbilight)
 
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![fork of dulfer/TizenAmbilight](https://img.shields.io/badge/fork_of-dulfer%2FTizenAmbilight-555)](https://github.com/dulfer/TizenAmbilight)
@@ -9,7 +9,7 @@
 > [RitwickVerma/TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) by Ritwick Verma.
 > The changes listed under [What this fork adds](#what-this-fork-adds) are the work of
 > [ninjaduck90](https://github.com/ninjaduck90). Everything else is the work of the original authors;
-> see [Credits](#credits). Please report problems with this version [here](https://github.com/ninjaduck90/TizenAmbilight-Calm/issues), not upstream.
+> see [Credits](#credits). Please report problems with this version [here](https://github.com/ninjaduck90/TizenAmbilightZen/issues), not upstream.
 >
 > German build and setup guide: [ANLEITUNG-DE.md](ANLEITUNG-DE.md).
 
@@ -439,7 +439,7 @@ plane rather than a screenshot, the struct layouts, the colour pipeline, and the
 
 ## Contributing
 
-Issues and pull requests for this fork are welcome at [github.com/ninjaduck90/TizenAmbilight-Calm](https://github.com/ninjaduck90/TizenAmbilight-Calm).
+Issues and pull requests for this fork are welcome at [github.com/ninjaduck90/TizenAmbilightZen](https://github.com/ninjaduck90/TizenAmbilightZen).
 Changes that are not specific to this fork are better sent upstream:
 [dulfer/TizenAmbilight](https://github.com/dulfer/TizenAmbilight) or the original project on
 [GitLab](https://gitlab.com/ritwick7/TizenAmbilight) / [GitHub](https://github.com/RitwickVerma/TizenAmbilight).

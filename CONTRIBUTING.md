@@ -13,7 +13,7 @@ whether it worked or not. Open an issue with the **Device report** template and 
 
 ## Code changes
 
-1. This is a fork (https://github.com/ninjaduck90/TizenAmbilight-Calm). Pull requests for its own features go here; general fixes are
+1. This is a fork (https://github.com/ninjaduck90/TizenAmbilightZen). Pull requests for its own features go here; general fixes are
    better sent to the original project on [GitLab](https://gitlab.com/ritwick7/TizenAmbilight).
 2. Branch from `master`. Use [Conventional Commits](https://www.conventionalcommits.org/)
    (`fix:`, `feat:`, `docs:`, `refactor:`, `ci:`), with a body that explains *why*.
