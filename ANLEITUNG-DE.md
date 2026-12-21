@@ -73,11 +73,23 @@ gleichzeitig den Streifen. Wer die alten Einstellungen übernehmen will, install
 
 Nach dem Deinstallieren den Fernseher **60 s vom Strom trennen**.
 
-## 3. Beide Pakete mit DEMSELBEN Profil signieren und installieren
+## 3. Beide Pakete installieren (signieren übernimmt Apps2Samsung)
+
+Am einfachsten mit [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung): Die App signiert die
+Pakete mit deinem Samsung-Zertifikat und installiert sie auf dem Fernseher.
+
+1. Apps2Samsung öffnen und mit dem Fernseher verbinden (Entwicklermodus muss am TV an sein).
+2. Die eigene Datei installieren und diese beiden Pakete nacheinander auswählen:
+   * `TizenAmbilightZen/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-<version>.tpk`
+   * `TizenAmbilightZen.Settings/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZenSettings-<version>.tpk`
+3. Beide mit **demselben** Zertifikat/Profil installieren, sonst findet die Settings-App den Dienst nicht.
+
+Danach den Fernseher **noch einmal 60 s vom Strom trennen**.
+
+**Alternative mit Tizen Studio** (wer ein eigenes Zertifikatsprofil dort hat):
 
     export PATH="$PATH:$HOME/tizen-studio/tools:$HOME/tizen-studio/tools/ide/bin"
     sdb connect <TV-IP>
-    sdb devices
 
     cd TizenAmbilightZen/bin/Release/tizen90
     tizen package -t tpk -s <Profil> -- dev.ninjaduck90.TizenAmbilightZen-*.tpk
@@ -86,8 +98,6 @@ Nach dem Deinstallieren den Fernseher **60 s vom Strom trennen**.
     cd ../../../../TizenAmbilightZen.Settings/bin/Release/tizen90
     tizen package -t tpk -s <Profil> -- dev.ninjaduck90.TizenAmbilightZenSettings-*.tpk
     tizen install -n <Dateiname>.tpk -t <Geraetename>
-
-Danach den Fernseher **noch einmal 60 s vom Strom trennen**.
 
 ## 4. Einstellen
 

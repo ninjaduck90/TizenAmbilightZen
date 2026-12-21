@@ -65,7 +65,9 @@ details (compatibility, signing, all settings, troubleshooting) in the
    dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release
    dotnet msbuild TizenAmbilightZen.Settings/TizenAmbilightZen.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
    ```
-3. Sign **both** with the same certificate profile and install them on the TV.
+3. Install **both** `.tpk` files with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung), which
+   signs them for your TV (or sign and install them yourself with Tizen Studio). Use the same
+   certificate for both, or the Settings app cannot reach the service.
 4. Open **TizenAmbilightZen Settings** on the TV. On the first start a **setup assistant** asks for the
    WLED IP address, the LEDs per side, start and direction and a Streaming preset, then turns on the
    edge colour test. If the original TizenAmbilight is still installed (signed with the same
