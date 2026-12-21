@@ -626,6 +626,13 @@ namespace TizenAmbilight.Settings
             });
             picture.Items.Add(new SettingItem
             {
+                Key = "bandFrac", Title = "Edge Depth", Kind = ItemKind.Number, Min = 3, Max = 30, Default = 8,
+                Scale = 0.01, Step = 1, BigStep = 5, Unit = "%",
+                Help = "How far into the picture each LED looks, as a share of the picture height (top/bottom) or width (sides). " +
+                       "8% follows the very edge; 12-15% takes in more of the picture, so thin dark frames matter less. Applies to HDMI and streaming."
+            });
+            picture.Items.Add(new SettingItem
+            {
                 Key = "bars", Title = "Ignore Black Bars", Kind = ItemKind.Toggle, Default = 1,
                 Help = "Skips the black bars beside 4:3 content so the edges take their colour from the picture."
             });

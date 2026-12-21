@@ -412,6 +412,8 @@ namespace TizenAmbilight
                         // A new WLED address must not keep showing the old address's send error: with the
                         // settings app in front there is often no video, so no frame is sent that could
                         // clear it, and the app would report "Cannot reach WLED" for a target no longer used.
+                        // a new measuring depth: rebuild the zone layouts (picture, sampler, test pattern)
+                        if (changed.Contains("BandFrac")) ZoneLayout.Invalidate();
                         if (changed.Contains("WledIp") || changed.Contains("WledPort") || changed.Contains("OutputEnabled"))
                         {
                             st.LastSendErr = null;

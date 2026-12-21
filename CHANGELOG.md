@@ -4,6 +4,12 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [Unreleased]
+
+### Added
+- *Edge Depth* on the Picture page (`bandFrac`, 3-30 %, default 8 %): how far into the picture each
+  LED measures, for HDMI and streaming. Changes apply at once; the zone layouts are rebuilt.
+
 ## [1.2.3] - 2026-12-21
 
 ### Added

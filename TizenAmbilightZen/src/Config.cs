@@ -510,6 +510,7 @@ namespace TizenAmbilight
             WledOutput.YellowFix = c.YellowFix;
             c.BandFrac = PrefDouble("bandFrac", 0.08);
             if (c.BandFrac <= 0.0) c.BandFrac = 0.08;
+            if (c.BandFrac < 0.02) c.BandFrac = 0.02;
             if (c.BandFrac > 0.5) c.BandFrac = 0.5;
 
             // ---- endpoints: all empty by default, so a fresh install sends nothing anywhere ----

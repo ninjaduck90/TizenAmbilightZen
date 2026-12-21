@@ -108,7 +108,11 @@ namespace TizenAmbilight
             }
         }
 
-        /// <summary>True once <see cref="EdgeOverride"/> changed after this layout was built.</summary>
+        /// <summary>Marks every cached layout stale, for a setting that changes the geometry without
+        /// changing the edge counts (the band depth).</summary>
+        public static void Invalidate() { System.Threading.Interlocked.Increment(ref _edgeGeneration); }
+
+        /// <summary>True once <see cref="EdgeOverride"/> changed (or <see cref="Invalidate"/> ran) after this layout was built.</summary>
         public bool IsStale { get { return _generation != System.Threading.Volatile.Read(ref _edgeGeneration); } }
 
         public ZoneLayout(int width, int height, int total, double bandFrac)

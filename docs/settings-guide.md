@@ -17,7 +17,7 @@ Which settings belong to which path:
 |---|---|
 | **Picture path only** (HDMI, PS5) | Video Preset, Response Speed, Still Picture Calm, Scene Cut Threshold, Colour Style, Colour, Colour Blend, HDR Picture, Ignore Black Bars |
 | **Streaming path only** (DRM apps) | everything on the *Streaming* page, incl. Streaming Colour and Streaming Colour Blend, and *Support → Sampler Points* |
-| **Both paths** | Auto Brightness, Gamma, Black Level, White Balance, Yellow Correction, Update Rate, LED Strip and Layout |
+| **Both paths** | Edge Depth, Auto Brightness, Gamma, Black Level, White Balance, Yellow Correction, Update Rate, LED Strip and Layout |
 
 The picture path always uses one zone per LED, so **Sampler Points** has no effect on it.
 
@@ -122,6 +122,10 @@ Everything here except Auto Brightness, Gamma, Black Level, colour correction an
 
 Tune both with the *White / Yellow / Orange* test pattern on the Smoothing Test page. On the author's
 68-LED COB strip `whiteG 0.90` and `yellowFix 0.30` give a clean yellow.
+
+**Edge Depth** (`bandFrac`, 3-30 %, default 8 %): how far into the picture each LED measures. 8 % follows
+the very edge; 12-15 % averages more of the picture, so a thin dark frame or a dark border matters less.
+Applies to both paths and takes effect at once.
 
 Other picture settings: **HDR Picture** (`hdr`), **Dim Paused Picture** (`staleMs`), **Ignore Black
 Bars** (`bars`), **Update Rate** (`targetFps`).
