@@ -212,7 +212,12 @@ namespace TizenAmbilight
         static void IoWorker(Config cfg)
         {
             var swSettings = Stopwatch.StartNew();
-            string settingsSig = SettingsSignature();
+            // null, not the current signature: the config was read at startup, seconds before this
+            // thread starts (capture and directory checks run in between). A value saved in that gap,
+            // typically the WLED address typed in the setup assistant right after install, would
+            // otherwise already be in the first signature and never be applied until a restart. The
+            // first poll re-applies once; with nothing changed that is a no-op.
+            string settingsSig = null;
             var swCtrl = Stopwatch.StartNew();
             var swPower = Stopwatch.StartNew();
             bool tvInfoRead = false;

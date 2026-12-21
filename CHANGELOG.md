@@ -7,6 +7,10 @@ identifier.
 ## [1.2.3] - 2026-12-21
 
 ### Fixed
+- A WLED address (or any setting) saved while the service was still starting was never applied
+  until the TV was restarted: the service took its "already seen" mark of settings.json only after
+  its startup checks, so a change made in between counted as already applied. It now re-reads the
+  settings once when its settings watch starts.
 - A changed WLED IP address is shown as taken right away. Before, the status kept the old address's
   send error ("Cannot reach WLED: Permission denied") while the settings app was open, because with
   no video in front no frame was sent that could clear it. The status now names the address in use
