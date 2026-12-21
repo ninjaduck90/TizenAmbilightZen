@@ -56,7 +56,7 @@ python3 tools/check-secrets.py --all        # whole tree
 A Tizen signing profile or `.p12` leaked here would let anyone sign an app for a device that trusts
 that certificate. Keep them outside the tree entirely.
 
-Your own `TizenAmbilight/config.json` holds LAN addresses and is gitignored for that reason. Release
+Your own `TizenAmbilightZen/config.json` holds LAN addresses and is gitignored for that reason. Release
 TPKs ship only the empty template, `config.example.json`.
 
 ## Firmware update path

@@ -5,10 +5,10 @@ Not a web app: a headless Tizen .NET service app (C#, `tizen90`) that runs on th
 ## Run
 Build (needs .NET 8 SDK only; `Tizen.NET.Sdk/1.1.9` restored from NuGet, no Tizen Studio). If the host has no SDK, use `podman run --rm -v "$PWD":/src:Z -w /src mcr.microsoft.com/dotnet/sdk:8.0 ...`:
 ```bash
-dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
+dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
 ```
-Output: `TizenAmbilight/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
-Settings: `TizenAmbilight/config.json` (gitignored, holds LAN addresses) is bundled as `res/config.json`; without it the committed template `config.example.json` ships instead. Local settings may select the S95B sampler; never overwrite them with the template or commit them.
+Output: `TizenAmbilightZen/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
+Settings: `TizenAmbilightZen/config.json` (gitignored, holds LAN addresses) is bundled as `res/config.json`; without it the committed template `config.example.json` ships instead. Local settings may select the S95B sampler; never overwrite them with the template or commit them.
 
 Helpers (host side, plain `python3`, stdlib only):
 ```bash
@@ -34,7 +34,7 @@ Never install while the app is capturing. Send `pause`, then require fresh telem
 ## Test
 - Framework: custom console harness `decoder-selftest/` (`net8.0`, no xUnit/NUnit); exits non-zero on any FAIL. Prints `PASSED n  FAILED m`.
 - Test data is generated, then checked in: `gen_testdata.py` (hand-written PNG encoder, no deps) and `gen_jpeg_testdata.py` (needs **Pillow**; Pillow's decode is the reference). Output goes to `decoder-selftest/testdata/`; regenerating at HEAD left `git status` clean.
-- The harness compiles the *same* source files the app uses (`PngDecoder`, `JpegDecoder`, `PngSelfTest`, `ZoneEngine`, `WledOutput`, `Json`, `VideoPlaneCapture`, `ConfigFile`, `PowerState`, `RgbMeasureApi`, `PpiCapture`, `UserSettings`, plus `../TizenAmbilight.Settings/src/SettingsModel.cs`) via `<Compile Include="../TizenAmbilight/src/...">`. Add a new shared file there or the harness will not see it. API-family discovery and condition guards are host-tested; native capture calls still need the TV.
+- The harness compiles the *same* source files the app uses (`PngDecoder`, `JpegDecoder`, `PngSelfTest`, `ZoneEngine`, `WledOutput`, `Json`, `VideoPlaneCapture`, `ConfigFile`, `PowerState`, `RgbMeasureApi`, `PpiCapture`, `UserSettings`, plus `../TizenAmbilightZen.Settings/src/SettingsModel.cs`) via `<Compile Include="../TizenAmbilightZen/src/...">`. Add a new shared file there or the harness will not see it. API-family discovery and condition guards are host-tested; native capture calls still need the TV.
 - On-device self-check: `PngSelfTest.cs` runs at app start and reports PASS/FAIL in the startup telemetry.
 - No mocking framework. The Tizen/P-Invoke layer (`CaptureApi`, `VideoPlaneCapture` and `PpiCapture` native calls, the HTTP part of `PowerState`, `Preference`) is not unit tested.
 
@@ -51,27 +51,27 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 ## Source modules
 | Path | Responsibility |
 |---|---|
-| `TizenAmbilight/src/Program.cs` | `App` (ServiceApplication entry), `Ambilight.Run` startup and the main loop. `Ambilight` is a `static partial class`, also split across config, control, I/O, lifecycle, telemetry and sampler glue files below. |
-| `TizenAmbilight/src/Config.cs` | `Config` fields, `ReadConfig` defaults/clamps, Preference > config.json > default lookup. |
-| `TizenAmbilight/src/ConfigFile.cs` | First-party flat-JSON reader for `res/config.json` (no Tizen deps; tested in the harness). |
-| `TizenAmbilight/src/Control.cs` | Live control-token parser (`ApplyControl`). |
-| `TizenAmbilight/src/Io.cs` | Network worker threads (control poll, power poll, stats POST), platform/firmware detection. |
-| `TizenAmbilight/src/Lifecycle.cs` | Shutdown, log flush, blackout hold. |
-| `TizenAmbilight/src/Telemetry.cs` | `Stats` and the report builders. |
-| `TizenAmbilight/src/VideoPlaneCapture.cs` | Default backend: `dlopen`s `libvideo-capture`, fills NV12 buffers, YUV to RGB with HDR/gamut handling. |
-| `TizenAmbilight/src/CaptureApi.cs` | Legacy file backend: P/Invoke of `dc_request_capture_to_file_sync` with the 296-byte request struct. |
-| `TizenAmbilight/src/RgbMeasureApi.cs` | Host-testable RGB-measure family discovery and condition validation. |
-| `TizenAmbilight/src/PpiCapture.cs` | Independent hardware sampler: native loading, geometry, sampler thread, bar/freshness probes and telemetry. |
-| `TizenAmbilight/src/PpiBackend.cs` | Main-loop sampler initialization, DRM handover and content-signature helpers. |
-| `TizenAmbilight/src/ZoneEngine.cs` | Perimeter zone layout, per-zone averaging, smoothing/tone `Colors` helpers. |
-| `TizenAmbilight/src/WledOutput.cs` | WLED DRGB UDP packet building/sending, blackout hold. |
-| `TizenAmbilight/src/PowerState.cs` | Reads the TV's own local power-state API (`powerStateUrl`); fails toward "on". |
-| `TizenAmbilight/src/PngDecoder.cs`, `JpegDecoder.cs` | First-party PNG and baseline-JPEG decoders (refuse CMYK/progressive/12-bit). |
-| `TizenAmbilight/src/UserSettings.cs` | Shared file IPC with the Settings app: `settings.json` (atomic write/read), `ui-active` heartbeat, `status.json`, strict IPv4. No Tizen deps. |
-| `TizenAmbilight/src/SettingsLink.cs` | Service side of the Settings app: edge colour test while the heartbeat says `test`, `status.json` only while the app is open. |
-| `TizenAmbilight.Settings/` | On-TV NUI settings app (`dotnet-nui`, package and appid `dev.ninjaduck90.TizenAmbilightZenSettings`), its own TPK (Pitfall 20). `SettingsModel.cs` (menu, values, persistence; harness-tested), `Ui.cs` (theme, rows, popups), `SettingsApp.cs` (screen, keys, heartbeat, launches the service). |
-| `TizenAmbilight/src/Json.cs` | Minimal first-party JSON writer for telemetry. |
-| `TizenAmbilight/src/PngSelfTest.cs` | Embedded 8x8 PNG decode check run on the device. |
+| `TizenAmbilightZen/src/Program.cs` | `App` (ServiceApplication entry), `Ambilight.Run` startup and the main loop. `Ambilight` is a `static partial class`, also split across config, control, I/O, lifecycle, telemetry and sampler glue files below. |
+| `TizenAmbilightZen/src/Config.cs` | `Config` fields, `ReadConfig` defaults/clamps, Preference > config.json > default lookup. |
+| `TizenAmbilightZen/src/ConfigFile.cs` | First-party flat-JSON reader for `res/config.json` (no Tizen deps; tested in the harness). |
+| `TizenAmbilightZen/src/Control.cs` | Live control-token parser (`ApplyControl`). |
+| `TizenAmbilightZen/src/Io.cs` | Network worker threads (control poll, power poll, stats POST), platform/firmware detection. |
+| `TizenAmbilightZen/src/Lifecycle.cs` | Shutdown, log flush, blackout hold. |
+| `TizenAmbilightZen/src/Telemetry.cs` | `Stats` and the report builders. |
+| `TizenAmbilightZen/src/VideoPlaneCapture.cs` | Default backend: `dlopen`s `libvideo-capture`, fills NV12 buffers, YUV to RGB with HDR/gamut handling. |
+| `TizenAmbilightZen/src/CaptureApi.cs` | Legacy file backend: P/Invoke of `dc_request_capture_to_file_sync` with the 296-byte request struct. |
+| `TizenAmbilightZen/src/RgbMeasureApi.cs` | Host-testable RGB-measure family discovery and condition validation. |
+| `TizenAmbilightZen/src/PpiCapture.cs` | Independent hardware sampler: native loading, geometry, sampler thread, bar/freshness probes and telemetry. |
+| `TizenAmbilightZen/src/PpiBackend.cs` | Main-loop sampler initialization, DRM handover and content-signature helpers. |
+| `TizenAmbilightZen/src/ZoneEngine.cs` | Perimeter zone layout, per-zone averaging, smoothing/tone `Colors` helpers. |
+| `TizenAmbilightZen/src/WledOutput.cs` | WLED DRGB UDP packet building/sending, blackout hold. |
+| `TizenAmbilightZen/src/PowerState.cs` | Reads the TV's own local power-state API (`powerStateUrl`); fails toward "on". |
+| `TizenAmbilightZen/src/PngDecoder.cs`, `JpegDecoder.cs` | First-party PNG and baseline-JPEG decoders (refuse CMYK/progressive/12-bit). |
+| `TizenAmbilightZen/src/UserSettings.cs` | Shared file IPC with the Settings app: `settings.json` (atomic write/read), `ui-active` heartbeat, `status.json`, strict IPv4. No Tizen deps. |
+| `TizenAmbilightZen/src/SettingsLink.cs` | Service side of the Settings app: edge colour test while the heartbeat says `test`, `status.json` only while the app is open. |
+| `TizenAmbilightZen.Settings/` | On-TV NUI settings app (`dotnet-nui`, package and appid `dev.ninjaduck90.TizenAmbilightZenSettings`), its own TPK (Pitfall 20). `SettingsModel.cs` (menu, values, persistence; harness-tested), `Ui.cs` (theme, rows, popups), `SettingsApp.cs` (screen, keys, heartbeat, launches the service). |
+| `TizenAmbilightZen/src/Json.cs` | Minimal first-party JSON writer for telemetry. |
+| `TizenAmbilightZen/src/PngSelfTest.cs` | Embedded 8x8 PNG decode check run on the device. |
 | `decoder-selftest/SelfTestMain.cs` | Host harness `Main`; byte-compares decoders, zone layout, EMA, DRGB packet, JSON. |
 | `tools/control-server.py` | Read-only HTTP GET server that serves the control-token body from a local file. |
 | `tools/stats-receiver.py` | HTTP receiver for telemetry POSTs (`/probe`) and frame dumps (`/file`). |
@@ -80,8 +80,8 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `docs/` | `how-it-works.md`, `configuration.md` (all keys and tokens), `development.md` (build, signing, tests, release). |
 
 ## Data flow
-- In repo: all source, `tizen-manifest.xml` (appid `dev.ritwickverma.TizenAmbilight` since v5, was `io.gh.hermes.TizenAmbilight`; service app, `on-boot=true`, `auto-restart=false`, privileges `internet` + `network.get`), `TizenAmbilight.Settings/tizen-manifest.xml` (separate package `dev.ritwickverma.AmbilightSettings`, same version, privilege `appmanager.launch`), `decoder-selftest/testdata/`.
-- Not in repo: signing certs/profiles (`.gitignore` covers `*.p12 *.pem *.key certs/ profiles.xml` etc.), `TizenAmbilight/config.json`, runtime logs, telemetry output (`--out` dir: `latest.json`, `history.log`, `appframe_Y|C`).
+- In repo: all source, `tizen-manifest.xml` (appid `dev.ritwickverma.TizenAmbilight` since v5, was `io.gh.hermes.TizenAmbilight`; service app, `on-boot=true`, `auto-restart=false`, privileges `internet` + `network.get`), `TizenAmbilightZen.Settings/tizen-manifest.xml` (separate package `dev.ritwickverma.AmbilightSettings`, same version, privilege `appmanager.launch`), `decoder-selftest/testdata/`.
+- Not in repo: signing certs/profiles (`.gitignore` covers `*.p12 *.pem *.key certs/ profiles.xml` etc.), `TizenAmbilightZen/config.json`, runtime logs, telemetry output (`--out` dir: `latest.json`, `history.log`, `appframe_Y|C`).
 - Runtime path: TV video plane (960x540 NV12) -> N perimeter zones (default = `ledCount`, else 73) -> colour/tone pipeline -> one WLED DRGB UDP datagram per frame (port 21324; byte0 `0x02`, byte1 timeout s, then RGB per LED).
 - S95B path: video processor RGB-measure slots -> rolling perimeter spot measurements -> interpolate over N zones -> shared smoothing/tone/WLED output. No captured frame or NV12 dump exists on this path. Missing plane/file libraries must not block live control or telemetry.
 - Control channel: app GETs `controlUrl` every 250 ms; body is comma-separated tokens (`pause`, `run`, `hdr=1`, `backend=1`, `shutdown=1`, ...). Full token and settings list: `docs/configuration.md`. Tokens are **one-shot**; an omitted token keeps its last value.

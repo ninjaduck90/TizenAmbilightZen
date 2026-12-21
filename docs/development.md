@@ -23,18 +23,18 @@ For first-time setup, copy the template below; do not overwrite an existing priv
 S95B users must also select [the sampler settings](configuration.md#older-tv-hardware-sampler).
 
 ```bash
-cp TizenAmbilight/config.example.json TizenAmbilight/config.json   # then edit it
-dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release
+cp TizenAmbilightZen/config.example.json TizenAmbilightZen/config.json   # then edit it
+dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release
 ```
 
-The output is `TizenAmbilight/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-<version>.tpk`.
+The output is `TizenAmbilightZen/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-<version>.tpk`.
 The on-TV **Ambilight Settings** app is a second, separate package. Build it the same way:
 
 ```bash
-dotnet msbuild TizenAmbilight.Settings/TizenAmbilight.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
+dotnet msbuild TizenAmbilightZen.Settings/TizenAmbilightZen.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
 ```
 
-Output: `TizenAmbilight.Settings/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZenSettings-<version>.tpk`.
+Output: `TizenAmbilightZen.Settings/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZenSettings-<version>.tpk`.
 Do not merge it back into the service TPK: on the S95B an update of a package with both apps leaves the
 service unable to start (see [How it works, Settings app](how-it-works.md#settings-app)). Sign both
 packages with the same author certificate, or the settings app cannot reach the service's
@@ -46,7 +46,7 @@ No .NET SDK installed? Build in a container:
 
 ```bash
 podman run --rm -v "$PWD":/src:Z -w /src mcr.microsoft.com/dotnet/sdk:8.0 \
-  dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release
+  dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release
 ```
 
 The project has **zero NuGet dependencies** by design. The PNG and baseline-JPEG decoders, the JSON
@@ -79,7 +79,7 @@ for the S95B and needs no full SDK.
 4. Re-sign and install:
 
    ```bash
-   cd TizenAmbilight/bin/Release/tizen90
+   cd TizenAmbilightZen/bin/Release/tizen90
    tizen package -t tpk -s <your-profile> -- dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk
    tizen install -n dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk -t <device-name>
    ```
@@ -191,7 +191,7 @@ A new shared source file must be added to `DecoderSelfTest.csproj` with `<Compil
 harness will not see it. The Tizen and P/Invoke layer (`VideoPlaneCapture` capture calls, `CaptureApi`,
 `PpiCapture` native calls, `Preference`) cannot run off the TV and is not unit-tested. Linking
 `PpiCapture.cs` into the harness checks compilation, not native hardware behaviour. The NUI screens of
-the settings app (`TizenAmbilight.Settings/src/SettingsApp.cs`, `Ui.cs`) need a TV or the emulator.
+the settings app (`TizenAmbilightZen.Settings/src/SettingsApp.cs`, `Ui.cs`) need a TV or the emulator.
 On the device, `PngSelfTest.cs` checks the
 PNG decoder at every start and reports PASS/FAIL in the startup telemetry.
 
@@ -237,24 +237,24 @@ restricted on the tested S95B; empty output must not be interpreted as a success
 
 | path | what |
 |---|---|
-| `TizenAmbilight/src/Program.cs` | entry point, startup, the main loop |
-| `TizenAmbilight/src/Config.cs`, `ConfigFile.cs` | settings resolution; `config.json` reader |
-| `TizenAmbilight/src/Control.cs` | live control-token parser |
-| `TizenAmbilight/src/Io.cs` | network worker threads, platform/firmware detection |
-| `TizenAmbilight/src/Lifecycle.cs` | shutdown and the blackout paths |
-| `TizenAmbilight/src/Telemetry.cs` | run statistics and reports |
-| `TizenAmbilight/src/VideoPlaneCapture.cs` | default backend: `libvideo-capture`, YUV→RGB, HDR, gamut |
-| `TizenAmbilight/src/CaptureApi.cs` | legacy file backend: `dc_request_capture_to_file_sync` |
-| `TizenAmbilight/src/RgbMeasureApi.cs` | host-testable complete-family discovery and condition guards |
-| `TizenAmbilight/src/PpiCapture.cs` | independent hardware RGB sampler, native calls, probes and telemetry |
-| `TizenAmbilight/src/PpiBackend.cs` | sampler initialization and automatic DRM handover glue |
-| `TizenAmbilight/src/ZoneEngine.cs` | zone layout, per-zone averaging, smoothing helpers |
-| `TizenAmbilight/src/WledOutput.cs` | DRGB packet building, mapping, tone LUT, UDP send |
-| `TizenAmbilight/src/PowerState.cs` | TV local-API power probe |
-| `TizenAmbilight/src/PngDecoder.cs`, `JpegDecoder.cs`, `Json.cs`, `PngSelfTest.cs` | first-party codecs and checks |
-| `TizenAmbilight/src/UserSettings.cs` | `settings.json`, heartbeat and status files shared with the settings app |
-| `TizenAmbilight/src/SettingsLink.cs` | service side of the settings app: edge colour test, `status.json` |
-| `TizenAmbilight.Settings/` | on-TV settings app (NUI): `SettingsModel.cs` (menu, values, persistence), `Ui.cs` (rows, popups), `SettingsApp.cs` (screen, keys, service link) |
+| `TizenAmbilightZen/src/Program.cs` | entry point, startup, the main loop |
+| `TizenAmbilightZen/src/Config.cs`, `ConfigFile.cs` | settings resolution; `config.json` reader |
+| `TizenAmbilightZen/src/Control.cs` | live control-token parser |
+| `TizenAmbilightZen/src/Io.cs` | network worker threads, platform/firmware detection |
+| `TizenAmbilightZen/src/Lifecycle.cs` | shutdown and the blackout paths |
+| `TizenAmbilightZen/src/Telemetry.cs` | run statistics and reports |
+| `TizenAmbilightZen/src/VideoPlaneCapture.cs` | default backend: `libvideo-capture`, YUV→RGB, HDR, gamut |
+| `TizenAmbilightZen/src/CaptureApi.cs` | legacy file backend: `dc_request_capture_to_file_sync` |
+| `TizenAmbilightZen/src/RgbMeasureApi.cs` | host-testable complete-family discovery and condition guards |
+| `TizenAmbilightZen/src/PpiCapture.cs` | independent hardware RGB sampler, native calls, probes and telemetry |
+| `TizenAmbilightZen/src/PpiBackend.cs` | sampler initialization and automatic DRM handover glue |
+| `TizenAmbilightZen/src/ZoneEngine.cs` | zone layout, per-zone averaging, smoothing helpers |
+| `TizenAmbilightZen/src/WledOutput.cs` | DRGB packet building, mapping, tone LUT, UDP send |
+| `TizenAmbilightZen/src/PowerState.cs` | TV local-API power probe |
+| `TizenAmbilightZen/src/PngDecoder.cs`, `JpegDecoder.cs`, `Json.cs`, `PngSelfTest.cs` | first-party codecs and checks |
+| `TizenAmbilightZen/src/UserSettings.cs` | `settings.json`, heartbeat and status files shared with the settings app |
+| `TizenAmbilightZen/src/SettingsLink.cs` | service side of the settings app: edge colour test, `status.json` |
+| `TizenAmbilightZen.Settings/` | on-TV settings app (NUI): `SettingsModel.cs` (menu, values, persistence), `Ui.cs` (rows, popups), `SettingsApp.cs` (screen, keys, service link) |
 | `decoder-selftest/` | host test harness and its generated test data |
 | `tools/` | control server, telemetry collector, secret scanner, catalog-entry check |
 | `packaging/apps2samsung/` | the tizen-community-packages catalog entry |
@@ -265,8 +265,8 @@ comments that record *why* (several document past bugs and must stay accurate). 
 
 ## Releasing
 
-1. Update `CHANGELOG.md` and bump `version` in `TizenAmbilight/tizen-manifest.xml` **and**
-   `TizenAmbilight.Settings/tizen-manifest.xml` (released together; the release workflow checks they match).
+1. Update `CHANGELOG.md` and bump `version` in `TizenAmbilightZen/tizen-manifest.xml` **and**
+   `TizenAmbilightZen.Settings/tizen-manifest.xml` (released together; the release workflow checks they match).
 2. Merge to `master`. CI (`.gitlab-ci.yml`, mirrored as `.github/workflows/ci.yml`) runs the checks,
    the harness and a Release build.
 3. Tag `vX.Y.Z` (it must equal the manifest version) and push the tag. The GitLab project push-mirrors

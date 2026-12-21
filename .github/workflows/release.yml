@@ -24,14 +24,14 @@ jobs:
           dotnet-version: "8.0.x"
       - name: Tag must match the manifest version
         run: |
-          manifest=$(sed -n 's/.*<manifest[^>]* version="\([^"]*\)".*/\1/p' TizenAmbilight/tizen-manifest.xml)
+          manifest=$(sed -n 's/.*<manifest[^>]* version="\([^"]*\)".*/\1/p' TizenAmbilightZen/tizen-manifest.xml)
           if [ "v$manifest" != "$GITHUB_REF_NAME" ]; then
             echo "tag $GITHUB_REF_NAME does not match manifest version $manifest" >&2
             exit 1
           fi
-          settings=$(sed -n 's/.*<manifest[^>]* version="\([^"]*\)".*/\1/p' TizenAmbilight.Settings/tizen-manifest.xml)
+          settings=$(sed -n 's/.*<manifest[^>]* version="\([^"]*\)".*/\1/p' TizenAmbilightZen.Settings/tizen-manifest.xml)
           if [ "$settings" != "$manifest" ]; then
-            echo "TizenAmbilight.Settings manifest version $settings does not match $manifest" >&2
+            echo "TizenAmbilightZen.Settings manifest version $settings does not match $manifest" >&2
             exit 1
           fi
       - name: Checks
@@ -41,11 +41,11 @@ jobs:
           dotnet run --project decoder-selftest/DecoderSelfTest.csproj
       - name: Build TPKs
         run: |
-          dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
-          dotnet msbuild TizenAmbilight.Settings/TizenAmbilight.Settings.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
+          dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
+          dotnet msbuild TizenAmbilightZen.Settings/TizenAmbilightZen.Settings.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
           mkdir dist
-          cp TizenAmbilight/bin/Release/tizen90/*.tpk "dist/TizenAmbilightZen-${GITHUB_REF_NAME}-default-cert.tpk"
-          cp TizenAmbilight.Settings/bin/Release/tizen90/*.tpk "dist/TizenAmbilightZenSettings-${GITHUB_REF_NAME}-default-cert.tpk"
+          cp TizenAmbilightZen/bin/Release/tizen90/*.tpk "dist/TizenAmbilightZen-${GITHUB_REF_NAME}-default-cert.tpk"
+          cp TizenAmbilightZen.Settings/bin/Release/tizen90/*.tpk "dist/TizenAmbilightZenSettings-${GITHUB_REF_NAME}-default-cert.tpk"
           (cd dist && sha256sum *.tpk > SHA256SUMS)
       - name: Publish release
         env:

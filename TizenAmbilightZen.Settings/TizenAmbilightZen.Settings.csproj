@@ -24,18 +24,18 @@
   <ItemGroup>
     <Compile Include="src/**/*.cs" />
     <!-- Shared with the service, so both read and write settings the same way. -->
-    <Compile Include="../TizenAmbilight/src/ConfigFile.cs" />
-    <Compile Include="../TizenAmbilight/src/UserSettings.cs" />
-    <Compile Include="../TizenAmbilight/src/Json.cs" />
-    <Compile Include="../TizenAmbilight/src/ZoneEngine.cs" />
-    <Compile Include="../TizenAmbilight/src/PngDecoder.cs" />
-    <Compile Include="../TizenAmbilight/src/VideoPlaneCapture.cs" />
+    <Compile Include="../TizenAmbilightZen/src/ConfigFile.cs" />
+    <Compile Include="../TizenAmbilightZen/src/UserSettings.cs" />
+    <Compile Include="../TizenAmbilightZen/src/Json.cs" />
+    <Compile Include="../TizenAmbilightZen/src/ZoneEngine.cs" />
+    <Compile Include="../TizenAmbilightZen/src/PngDecoder.cs" />
+    <Compile Include="../TizenAmbilightZen/src/VideoPlaneCapture.cs" />
   </ItemGroup>
 
   <!-- The SDK's default resource glob is Windows-only ("res\**\*"), so declare the icon explicitly
-       (same reason as in TizenAmbilight.csproj). Keep the original logo for the Settings UI. -->
+       (same reason as in TizenAmbilightZen.csproj). Keep the original logo for the Settings UI. -->
   <ItemGroup>
-    <TizenTpkFiles Include="../TizenAmbilight/res/TizenAmbilight.png">
+    <TizenTpkFiles Include="../TizenAmbilightZen/res/TizenAmbilight.png">
       <TizenTpkSubDir>shared/res/</TizenTpkSubDir>
       <TizenTpkFileName>TizenAmbilight.png</TizenTpkFileName>
     </TizenTpkFiles>

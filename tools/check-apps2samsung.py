@@ -2,7 +2,7 @@
 """Check the Apps2Samsung catalog entry against the config template it patches.
 
 Apps2Samsung's install form fills in `user_settings` by exact find/replace on
-res/config.json, which the TPK ships from TizenAmbilight/config.example.json.
+res/config.json, which the TPK ships from TizenAmbilightZen/config.example.json.
 If a `find` string drifts from the template, every install fails, so this
 check runs in CI:
 
@@ -18,7 +18,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ENTRY = os.path.join(ROOT, "packaging", "apps2samsung", "RitwickVerma__TizenAmbilight.json")
-TEMPLATE = os.path.join(ROOT, "TizenAmbilight", "config.example.json")
+TEMPLATE = os.path.join(ROOT, "TizenAmbilightZen", "config.example.json")
 SAMPLES = {"text": "192.168.1.50", "number": "60"}
 
 

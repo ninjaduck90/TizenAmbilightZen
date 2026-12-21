@@ -21,7 +21,7 @@ whether it worked or not. Open an issue with the **Device report** template and 
 
    ```bash
    dotnet run --project decoder-selftest/DecoderSelfTest.csproj      # must end "FAILED 0"
-   dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release
+   dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release
    python3 tools/check-secrets.py --staged
    ```
 

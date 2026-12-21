@@ -37,8 +37,8 @@ signiert, bietet die App stattdessen an, dessen Einstellungen zu **importieren**
 *Support → Import from TizenAmbilight*). Reihenfolge dafür: Zen installieren, importieren, dann die
 alten Apps deinstallieren.
 
-**Optional, nur für den eigenen Build:** `TizenAmbilight/config.example.json` nach
-`TizenAmbilight/config.json` kopieren und Werte eintragen. Diese Datei wird beim Bauen als Startwert
+**Optional, nur für den eigenen Build:** `TizenAmbilightZen/config.example.json` nach
+`TizenAmbilightZen/config.json` kopieren und Werte eintragen. Diese Datei wird beim Bauen als Startwert
 ins Paket gelegt, der Assistent entfällt dann, wenn die IP schon drinsteht. `config.json` wird nie
 eingecheckt (steht in `.gitignore`), die Pakete aus den GitHub-Releases enthalten sie also nicht.
 Beispiel für einen 68er-Streifen mit starkem Grün:
@@ -54,12 +54,12 @@ Beispiel für einen 68er-Streifen mit starkem Grün:
 
 ## 1. Bauen (Terminal, im Repo-Ordner)
 
-    dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release
-    dotnet msbuild TizenAmbilight.Settings/TizenAmbilight.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
+    dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release
+    dotnet msbuild TizenAmbilightZen.Settings/TizenAmbilightZen.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
 
 Ergebnis:
-* `TizenAmbilight/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-<version>.tpk`
-* `TizenAmbilight.Settings/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZenSettings-<version>.tpk`
+* `TizenAmbilightZen/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-<version>.tpk`
+* `TizenAmbilightZen.Settings/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZenSettings-<version>.tpk`
 
 Die Paket-IDs des Originals bleiben absichtlich gleich, damit ein bestehendes TizenAmbilight
 aktualisiert werden kann.
@@ -79,11 +79,11 @@ Nach dem Deinstallieren den Fernseher **60 s vom Strom trennen**.
     sdb connect <TV-IP>
     sdb devices
 
-    cd TizenAmbilight/bin/Release/tizen90
+    cd TizenAmbilightZen/bin/Release/tizen90
     tizen package -t tpk -s <Profil> -- dev.ninjaduck90.TizenAmbilightZen-*.tpk
     tizen install -n <Dateiname>.tpk -t <Geraetename>
 
-    cd ../../../../TizenAmbilight.Settings/bin/Release/tizen90
+    cd ../../../../TizenAmbilightZen.Settings/bin/Release/tizen90
     tizen package -t tpk -s <Profil> -- dev.ninjaduck90.TizenAmbilightZenSettings-*.tpk
     tizen install -n <Dateiname>.tpk -t <Geraetename>
 

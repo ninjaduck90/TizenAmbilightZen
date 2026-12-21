@@ -20,7 +20,7 @@ import time
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_ID = "dev.ninjaduck90.TizenAmbilightZen"
-TPK = os.path.join(REPO, "TizenAmbilight", "bin", "Release", "tizen90",
+TPK = os.path.join(REPO, "TizenAmbilightZen", "bin", "Release", "tizen90",
                    "dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk")
 PAUSED_STATUS = "paused by control channel (no capture calls)"
 
@@ -78,7 +78,7 @@ def main():
 
     # On failure the script exits with capture still paused, so the TV stays idle for inspection.
     if not args.skip_build:
-        run(["dotnet", "msbuild", os.path.join(REPO, "TizenAmbilight", "TizenAmbilight.csproj"),
+        run(["dotnet", "msbuild", os.path.join(REPO, "TizenAmbilightZen", "TizenAmbilightZen.csproj"),
              "-restore", "-t:Rebuild", "-p:Configuration=Release", "-v:m"], cwd=REPO)
     if not os.path.isfile(TPK):
         sys.exit("TPK not found: " + TPK)

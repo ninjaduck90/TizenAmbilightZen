@@ -25,11 +25,11 @@ jobs:
         run: dotnet run --project decoder-selftest/DecoderSelfTest.csproj
       - name: Build TPKs
         run: |
-          dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
-          dotnet msbuild TizenAmbilight.Settings/TizenAmbilight.Settings.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
+          dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
+          dotnet msbuild TizenAmbilightZen.Settings/TizenAmbilightZen.Settings.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
       - uses: actions/upload-artifact@v4
         with:
           name: TizenAmbilight-tpk
           path: |
-            TizenAmbilight/bin/Release/tizen90/*.tpk
-            TizenAmbilight.Settings/bin/Release/tizen90/*.tpk
+            TizenAmbilightZen/bin/Release/tizen90/*.tpk
+            TizenAmbilightZen.Settings/bin/Release/tizen90/*.tpk

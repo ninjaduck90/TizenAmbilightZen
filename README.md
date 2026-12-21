@@ -57,13 +57,13 @@ details (compatibility, signing, all settings, troubleshooting) in the
 [upstream reference](docs/upstream-README.md), [docs/configuration.md](docs/configuration.md) and
 [docs/development.md](docs/development.md).
 
-1. Optional: copy `TizenAmbilight/config.example.json` to `TizenAmbilight/config.json` and enter your
+1. Optional: copy `TizenAmbilightZen/config.example.json` to `TizenAmbilightZen/config.json` and enter your
    values; they become the defaults inside your own build. `config.json` is gitignored, so release
    packages never contain one.
 2. Build both packages:
    ```bash
-   dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release
-   dotnet msbuild TizenAmbilight.Settings/TizenAmbilight.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
+   dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release
+   dotnet msbuild TizenAmbilightZen.Settings/TizenAmbilightZen.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
    ```
 3. Sign **both** with the same certificate profile and install them on the TV.
 4. Open **TizenAmbilightZen Settings** on the TV. On the first start a **setup assistant** asks for the

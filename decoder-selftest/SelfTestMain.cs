@@ -508,7 +508,7 @@ namespace DecoderSelfTest
                 ConfigFile.Set(nanStr);
                 Check(!ConfigFile.TryGetDouble("a", out dv), "\"NaN\" string is refused as a number", "");
 
-                string example = Path.GetFullPath(Path.Combine(dataDir, "..", "..", "TizenAmbilight", "config.example.json"));
+                string example = Path.GetFullPath(Path.Combine(dataDir, "..", "..", "TizenAmbilightZen", "config.example.json"));
                 bool exOk = false; string exErr = "";
                 try { exOk = ConfigFile.Parse(File.ReadAllText(example)).ContainsKey("wledIp"); }
                 catch (Exception e) { exErr = e.Message; }

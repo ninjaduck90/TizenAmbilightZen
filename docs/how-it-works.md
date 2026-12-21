@@ -379,7 +379,7 @@ WLED then reverts to its own stored colour, which is how an ambilight ends up gl
 ## Settings app
 
 The settings app is a separate package: a NUI UI app (`dev.ninjaduck90.TizenAmbilightZenSettings`, project
-`TizenAmbilight.Settings/`) next to the headless service (`dev.ninjaduck90.TizenAmbilightZen`). Both
+`TizenAmbilightZen.Settings/`) next to the headless service (`dev.ninjaduck90.TizenAmbilightZen`). Both
 were first shipped in one TPK, but on the S95B (Tizen 6.5) updating a package that holds a service app
 and a UI app leaves the service stuck in the .NET launcher: its `Main` never runs, and only installing
 a single-app package recovers it. Two single-app packages update cleanly.

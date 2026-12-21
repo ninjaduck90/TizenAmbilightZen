@@ -18,7 +18,7 @@ signature1.xml
 tizen-studio-data/
 
 # Local settings (may hold LAN addresses) and credentials — never commit
-TizenAmbilight/config.json
+TizenAmbilightZen/config.json
 .env
 .env.*
 *.cred

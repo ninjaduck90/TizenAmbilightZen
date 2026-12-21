@@ -18,19 +18,19 @@
 
   <ItemGroup>
     <Compile Include="SelfTestMain.cs" />
-    <Compile Include="../TizenAmbilight/src/PngDecoder.cs" />
-    <Compile Include="../TizenAmbilight/src/JpegDecoder.cs" />
-    <Compile Include="../TizenAmbilight/src/PngSelfTest.cs" />
-    <Compile Include="../TizenAmbilight/src/ZoneEngine.cs" />
-    <Compile Include="../TizenAmbilight/src/WledOutput.cs" />
-    <Compile Include="../TizenAmbilight/src/Json.cs" />
-    <Compile Include="../TizenAmbilight/src/VideoPlaneCapture.cs" />
-    <Compile Include="../TizenAmbilight/src/ConfigFile.cs" />
-    <Compile Include="../TizenAmbilight/src/PowerState.cs" />
-    <Compile Include="../TizenAmbilight/src/RgbMeasureApi.cs" />
-    <Compile Include="../TizenAmbilight/src/PpiCapture.cs" />
-    <Compile Include="../TizenAmbilight/src/UserSettings.cs" />
-    <Compile Include="../TizenAmbilight.Settings/src/SettingsModel.cs" />
+    <Compile Include="../TizenAmbilightZen/src/PngDecoder.cs" />
+    <Compile Include="../TizenAmbilightZen/src/JpegDecoder.cs" />
+    <Compile Include="../TizenAmbilightZen/src/PngSelfTest.cs" />
+    <Compile Include="../TizenAmbilightZen/src/ZoneEngine.cs" />
+    <Compile Include="../TizenAmbilightZen/src/WledOutput.cs" />
+    <Compile Include="../TizenAmbilightZen/src/Json.cs" />
+    <Compile Include="../TizenAmbilightZen/src/VideoPlaneCapture.cs" />
+    <Compile Include="../TizenAmbilightZen/src/ConfigFile.cs" />
+    <Compile Include="../TizenAmbilightZen/src/PowerState.cs" />
+    <Compile Include="../TizenAmbilightZen/src/RgbMeasureApi.cs" />
+    <Compile Include="../TizenAmbilightZen/src/PpiCapture.cs" />
+    <Compile Include="../TizenAmbilightZen/src/UserSettings.cs" />
+    <Compile Include="../TizenAmbilightZen.Settings/src/SettingsModel.cs" />
   </ItemGroup>
 
 </Project>

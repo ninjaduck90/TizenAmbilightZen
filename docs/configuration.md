@@ -41,7 +41,7 @@ keys to move, **OK** to change a setting, and **Back** to go back or close.
 
 ## config.json
 
-Copy `TizenAmbilight/config.example.json` to `TizenAmbilight/config.json`, edit it, and build.
+Copy `TizenAmbilightZen/config.example.json` to `TizenAmbilightZen/config.json`, edit it, and build.
 `config.json` is gitignored, so your LAN addresses never reach git. A minimal file looks like this:
 
 ```json
