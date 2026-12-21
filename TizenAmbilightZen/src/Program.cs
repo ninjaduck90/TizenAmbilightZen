@@ -74,7 +74,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ninjaduck90.TizenAmbilightZen";
         // The app version, shown in the Settings app and reported in telemetry. It MUST equal "v" + the
         // version in both tizen-manifest.xml files (CI checks this). Upstream used build ids up to "v8".
-        public const string Version = "v1.2.3";
+        public const string Version = "v1.2.4";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
