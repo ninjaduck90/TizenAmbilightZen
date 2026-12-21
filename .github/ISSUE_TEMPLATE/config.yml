@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Primary repository (GitLab)
+  - name: Original project (Ritwick Verma, GitLab)
     url: https://gitlab.com/ritwick7/TizenAmbilight
-    about: Development happens on GitLab; issues are welcome in either place.
+    about: Problems that also happen with the original app belong there.
+  - name: Upstream fork (dulfer/TizenAmbilight)
+    url: https://github.com/dulfer/TizenAmbilight
+    about: The Settings app and S95B sampler path come from this fork.

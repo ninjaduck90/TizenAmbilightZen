@@ -1,9 +1,35 @@
-# TizenAmbilight
+# TizenAmbilight-Calm (fork of TizenAmbilight)
 
-[![pipeline](https://gitlab.com/ritwick7/TizenAmbilight/badges/master/pipeline.svg)](https://gitlab.com/ritwick7/TizenAmbilight/-/pipelines)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
-[![site](https://img.shields.io/badge/site-ritwickverma.dev-ff6f00)](https://www.ritwickverma.dev/)
-[![tip](https://img.shields.io/badge/tip-buy_covfefe_for_Ritwick-e91e63)](https://buycovfefefor.ritwickverma.dev/)
+[![fork of dulfer/TizenAmbilight](https://img.shields.io/badge/fork_of-dulfer%2FTizenAmbilight-555)](https://github.com/dulfer/TizenAmbilight)
+
+> [!NOTE]
+> **This is a fork.** It builds on [dulfer/TizenAmbilight](https://github.com/dulfer/TizenAmbilight)
+> (Settings app, DRM sampler path), which in turn is a fork of the original
+> [RitwickVerma/TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) by Ritwick Verma.
+> The changes listed under [What this fork adds](#what-this-fork-adds) are the work of
+> [ninjaduck90](https://github.com/ninjaduck90). Everything else is the work of the original authors;
+> see [Credits](#credits). Please report problems with this version [here](https://github.com/ninjaduck90/TizenAmbilight-Calm/issues), not upstream.
+>
+> German build and setup guide: [ANLEITUNG-DE.md](ANLEITUNG-DE.md).
+
+## What this fork adds
+
+* **Calm streaming mode.** A *Streaming* page in the Settings app for Netflix, Disney+ and other
+  DRM apps (hardware sampler path): smoothing, scene-cut threshold and glide, a glitch filter (median of
+  the last three measurements per zone), a still-picture deadband, and the scene-cut flash on/off.
+* **Presets.** Streaming (Calm / Balanced / Lively / Responsive), Picture (Film / Standard / Gaming) and
+  colour style (Natural / Vivid / Intense), each overriding the individual values, or *Custom*.
+* **Per-zone glide in floating point** on both the sampler and the full-picture path, so a local change
+  glides in quickly while the rest of the strip stays calm, without the visible steps of a byte EMA.
+* **Colour correction for strips with strong green chips:** `whiteG` and `yellowFix` take green back in
+  whites and in yellow/orange only.
+* **Smoothing test page** (*Glättungs-Test*) with moving test patterns on the strip that keep running
+  while you change values on the other pages.
+
+The package ids (`dev.ritwickverma.*`) are kept on purpose, so this build updates an existing install.
+
+---
 
 **A real-frame ambilight for Samsung Tizen TVs.** One small headless app runs *on the TV*, reads the
 decoded video picture straight out of memory, and drives a [WLED](https://kno.wled.ge/) LED strip over
@@ -413,9 +439,10 @@ plane rather than a screenshot, the struct layouts, the colour pipeline, and the
 
 ## Contributing
 
-Issues and merge/pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Development is on
-[GitLab](https://gitlab.com/ritwick7/TizenAmbilight), mirrored to
-[GitHub](https://github.com/RitwickVerma/TizenAmbilight).
+Issues and pull requests for this fork are welcome at [github.com/ninjaduck90/TizenAmbilight-Calm](https://github.com/ninjaduck90/TizenAmbilight-Calm).
+Changes that are not specific to this fork are better sent upstream:
+[dulfer/TizenAmbilight](https://github.com/dulfer/TizenAmbilight) or the original project on
+[GitLab](https://gitlab.com/ritwick7/TizenAmbilight) / [GitHub](https://github.com/RitwickVerma/TizenAmbilight).
 
 ### Device reports
 
@@ -429,6 +456,16 @@ telemetry endpoint are unauthenticated by design. Read [SECURITY.md](SECURITY.md
 anything, and use it to report vulnerabilities.
 
 ## Credits
+
+* **Original project:** [TizenAmbilight](https://github.com/RitwickVerma/TizenAmbilight) by
+  [Ritwick Verma](https://github.com/RitwickVerma) ([GitLab](https://gitlab.com/ritwick7/TizenAmbilight),
+  [ritwickverma.dev](https://www.ritwickverma.dev/)): capture, colour pipeline, WLED output and nearly
+  all of the code base. If this is useful to you, consider
+  [buying him a coffee](https://buycovfefefor.ritwickverma.dev/).
+* **Fork:** [dulfer/TizenAmbilight](https://github.com/dulfer/TizenAmbilight) by Dirk Dulfer: S95B /
+  Tizen 6.5 hardware sampler path, DRM playback and the on-TV Settings app.
+* **This fork:** [ninjaduck90](https://github.com/ninjaduck90): calm streaming mode, presets, per-zone
+  glide, colour correction and the smoothing test page (see [What this fork adds](#what-this-fork-adds)).
 
 The ambilight idea, the DRGB protocol and much hard-won practical detail come from
 [Hyperion](https://github.com/hyperion-project/hyperion.ng), [HyperHDR](https://github.com/awawa-dev/HyperHDR)

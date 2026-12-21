@@ -6,6 +6,14 @@ identifier.
 
 ## [Unreleased]
 
+### Added (ninjaduck90 fork)
+- Calm streaming mode for the hardware sampler (DRM apps): `ppiAlpha`, `ppiAlphaCut`, `ppiCutAlpha`,
+  `ppiPunch`, `ppiDespike` (median of three), `ppiDeadband`, with a *Streaming* page in the Settings app.
+- Presets: `ppiPreset`, `videoPreset`, `colourPreset`; per-zone floating-point glide (`videoGlide`,
+  `ppiGlide`, `videoCalm`, `videoCut`).
+- Colour correction for green-heavy strips: `whiteG` and `yellowFix`.
+- Settings app: smoothing test page with moving test patterns.
+
 ### Added (build v8)
 - **Ambilight Settings**, an on-TV settings app (separate package `dev.ritwickverma.AmbilightSettings`,
   its own TPK), styled after the TV's own

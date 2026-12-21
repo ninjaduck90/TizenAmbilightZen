@@ -2,8 +2,9 @@
 
 ## Reporting a vulnerability
 
-Use GitLab's **confidential issue** on this project (`Issues → New issue → mark as confidential`),
-or email **verma1997@gmail.com** (already public in this repo's commit metadata).
+For this fork, use GitHub's private vulnerability reporting on [github.com/ninjaduck90/TizenAmbilight-Calm](https://github.com/ninjaduck90/TizenAmbilight-Calm/security)
+(`Security → Report a vulnerability`). If the issue is in code this fork did not change, please also
+report it to the original project ([GitLab](https://gitlab.com/ritwick7/TizenAmbilight)).
 
 Please include the affected file/function, what an attacker gains, and the minimal reproducer.
 There is no bounty. Expect an acknowledgement, and a fix or a reasoned "won't fix" — this is a
