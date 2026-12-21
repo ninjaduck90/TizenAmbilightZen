@@ -45,6 +45,8 @@ picture. With the upstream build this looked restless on my TV:
 7. **Smoothing test page** in the Settings app: moving test patterns on the strip
    that keep running while you change values, so you can tune by eye.
 
+What every profile, preset and setting does: **[Settings guide](docs/settings-guide.md)**.
+
 Everything is adjustable on the TV in the **TizenAmbilightZen Settings** app, on the new *Streaming* page and
 the existing *Picture* page. The full-picture path (YouTube, Jellyfin, games, live TV) can use the same
 glide.

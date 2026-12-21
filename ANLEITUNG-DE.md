@@ -109,6 +109,9 @@ Einrichtungsassistent (siehe Schritt 0). Danach:
 * **Streaming (bei Custom):** Streaming Smoothness 0.12 (kleiner = ruhiger), Scene Cut Threshold 60, Ignore Single Glitches an,
   Still Picture Calm 3–6, Flash on Scene Cuts aus
 
+Was alle Profile, Presets und Einstellungen genau tun, steht (englisch) im
+[Settings guide](docs/settings-guide.md).
+
 ## Lizenz und Credits
 
 MIT, siehe [LICENSE](LICENSE). Der Copyright-Hinweis des Originals (Ritwick Verma) bleibt erhalten.
