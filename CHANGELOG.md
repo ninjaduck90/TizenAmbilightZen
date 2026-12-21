@@ -12,6 +12,9 @@ identifier.
   *TizenAmbilightZen Settings*. Uninstall the original TizenAmbilight and Ambilight Settings first.
 
 ### Added (TizenAmbilightZen)
+- Setup assistant on the Settings app's first start while no WLED address is set: IP, LED count,
+  LEDs per side, start, direction and Streaming preset, then the edge colour test.
+- Import of the original TizenAmbilight's settings (first start, or *Support → Import from TizenAmbilight*).
 - Calm streaming mode for the hardware sampler (DRM apps): `ppiAlpha`, `ppiAlphaCut`, `ppiCutAlpha`,
   `ppiPunch`, `ppiDespike` (median of three), `ppiDeadband`, with a *Streaming* page in the Settings app.
 - Presets: `ppiPreset`, `videoPreset`, `colourPreset`; per-zone floating-point glide (`videoGlide`,

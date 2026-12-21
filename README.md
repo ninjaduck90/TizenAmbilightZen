@@ -57,21 +57,26 @@ details (compatibility, signing, all settings, troubleshooting) in the
 [upstream reference](docs/upstream-README.md), [docs/configuration.md](docs/configuration.md) and
 [docs/development.md](docs/development.md).
 
-1. Copy `TizenAmbilight/config.example.json` to `TizenAmbilight/config.json` and enter at least your
-   WLED IP address and LED count. `config.json` is gitignored.
+1. Optional: copy `TizenAmbilight/config.example.json` to `TizenAmbilight/config.json` and enter your
+   values; they become the defaults inside your own build. `config.json` is gitignored, so release
+   packages never contain one.
 2. Build both packages:
    ```bash
    dotnet msbuild TizenAmbilight/TizenAmbilight.csproj -restore -t:Rebuild -p:Configuration=Release
    dotnet msbuild TizenAmbilight.Settings/TizenAmbilight.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
    ```
 3. Sign **both** with the same certificate profile and install them on the TV.
-4. Open **TizenAmbilightZen Settings** on the TV, set the LED layout, then pick a Streaming preset.
+4. Open **TizenAmbilightZen Settings** on the TV. On the first start a **setup assistant** asks for the
+   WLED IP address, the LEDs per side, start and direction and a Streaming preset, then turns on the
+   edge colour test. If the original TizenAmbilight is still installed (signed with the same
+   certificate), it offers to **import** its settings instead.
 
 TizenAmbilightZen has its own package ids (`dev.ninjaduck90.TizenAmbilightZen` and
 `dev.ninjaduck90.TizenAmbilightZenSettings`), so on the TV it shows up as its own app. **If the
 original TizenAmbilight is installed, uninstall it and its Ambilight Settings app first**; otherwise
 both services would drive the strip at the same time. Settings made in the old Settings app are not
-carried over.
+carried over unless you import them: install TizenAmbilightZen first, import on its first start
+(or later under *Support*), then uninstall the original.
 
 ## Tested on
 

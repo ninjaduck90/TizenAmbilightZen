@@ -401,9 +401,10 @@ namespace TizenAmbilight.Settings
         readonly TextLabel[] _txt = new TextLabel[2];
         int _sel = 1;   // focus starts on Cancel
 
-        public ConfirmPopup(string title, string message, string action, Action confirm) : base(title)
+        public ConfirmPopup(string title, string message, string action, Action confirm, bool focusAction = false) : base(title)
         {
             _confirm = confirm;
+            if (focusAction) _sel = 0;
             var msg = Theme.Label(message, 28, Theme.TextSecondary, 60, 110, W - 120, 150);
             msg.MultiLine = true;
             msg.Ellipsis = false;

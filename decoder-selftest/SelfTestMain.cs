@@ -672,6 +672,23 @@ namespace DecoderSelfTest
                         }
                     foreach (var kv in presetWas) m.SetString(m.Find(kv.Key), kv.Value);
                     Check(togglesOk, "every toggle switches both off and on", bad);
+                    {
+                        string legacyDir = Path.Combine(Path.GetTempPath(), "amb-legacy-" + Guid.NewGuid().ToString("N"));
+                        Directory.CreateDirectory(legacyDir);
+                        File.WriteAllText(Path.Combine(legacyDir, "settings.json"),
+                            "{ \"wledIp\": \"10.0.0.7\", \"ppiPreset\": \"1\", \"_edgeTest\": 1 }");
+                        string ipWas = m.GetString(ip), presetWas2 = m.GetString(m.Find("ppiPreset"));
+                        m.LegacySettingsPath = Path.Combine(legacyDir, "settings.json");
+                        int taken = m.ImportLegacy();
+                        Check(taken == 2 && m.GetString(ip) == "10.0.0.7" && m.GetString(m.Find("ppiPreset")) == "1" &&
+                              !UserSettings.Read(us).ContainsKey(SettingsModel.TestKey),
+                              "import takes the original app's settings, never the test switches", taken.ToString());
+                        m.LegacySettingsPath = Path.Combine(legacyDir, "missing.json");
+                        Check(!m.HasLegacySettings && m.ImportLegacy() == -1, "import without the original app changes nothing", "");
+                        m.SetString(ip, ipWas);
+                        m.SetString(m.Find("ppiPreset"), presetWas2);
+                        Directory.Delete(legacyDir, true);
+                    }
                     var hdrBack = UserSettings.Read(us);
                     Check(hdrBack.ContainsKey("hdr") && (double)hdrBack["hdr"] == 1, "toggle on is stored as 1", "");
                     m.SetNumber(m.Find("ledsTop"), 20); m.SetNumber(m.Find("ledsRight"), 10);

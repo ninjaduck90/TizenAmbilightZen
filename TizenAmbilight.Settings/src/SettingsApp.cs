@@ -17,6 +17,8 @@ namespace TizenAmbilight.Settings
     sealed class SettingsApp : NUIApplication
     {
         const string ServiceAppId = "dev.ninjaduck90.TizenAmbilightZen";
+        /// <summary>The original TizenAmbilight service, whose settings can be imported once.</summary>
+        const string LegacyServiceAppId = "dev.ritwickverma.TizenAmbilight";
         const float PageX = 680, ListY = 230, ListH = 616, HelpY = 876;
         const float CatY = 250, CatH = 84;
 
@@ -51,6 +53,7 @@ namespace TizenAmbilight.Settings
             base.OnCreate();
             _dataDir = LinkDir();
             _model = new SettingsModel(_dataDir, Path.Combine(_dataDir, UserSettings.DefaultsFileName));
+            _model.LegacySettingsPath = Path.Combine(LinkDir(LegacyServiceAppId), UserSettings.FileName);
             _defaultsSeen = File.Exists(Path.Combine(_dataDir, UserSettings.DefaultsFileName));
             _win = Window.Instance;
             Theme.K = _win.WindowSize.Width / 1920f;
@@ -62,6 +65,102 @@ namespace TizenAmbilight.Settings
             LaunchService();
             Tick();
             _timer.Start();
+            FirstRun();
+        }
+
+        // ================================================================ setup assistant
+
+        /// <summary>Steps of the setup assistant: each opens the editor of one setting on its page.</summary>
+        static readonly string[] WizardSteps =
+        {
+            "wledIp", "ledCount", "ledsTop", "ledsRight", "ledsBottom", "ledsLeft", "mapOffset", "mapReverse",
+            "ppiPreset", WizardDone,
+        };
+        const string WizardDone = "_wizardDone";
+        readonly Queue<string> _wizard = new Queue<string>();
+
+        /// <summary>First start: offer the original app's settings, and run the setup assistant while no WLED
+        /// address is set, so a fresh install never sits there sending to nowhere.</summary>
+        void FirstRun()
+        {
+            try
+            {
+                if (!_model.HasUserValues && _model.HasLegacySettings)
+                {
+                    if (_model.NeedsSetup) QueueWizard();   // runs after this popup unless the import sets it all
+                    Open(new ConfirmPopup("Welcome to TizenAmbilightZen",
+                        "Settings of the original TizenAmbilight were found on this TV. Take them over now? " +
+                        "Afterwards you can uninstall the original app.", "Import",
+                        () =>
+                        {
+                            _model.ImportLegacy();
+                            if (!_model.NeedsSetup) _wizard.Clear();
+                            Changed();
+                        }, true));
+                    return;
+                }
+                if (_model.NeedsSetup)
+                {
+                    GoTo("wledIp");
+                    Open(new ConfirmPopup("Welcome to TizenAmbilightZen",
+                        "No LED strip is set up yet. The setup assistant asks for your WLED controller's IP address, " +
+                        "the LEDs per side, where the strip starts and its direction. Every step can be changed later.",
+                        "Start", QueueWizard, true));
+                }
+            }
+            catch (Exception e) { Tizen.Log.Warn("AMBSET", "first run: " + e.Message); }
+        }
+
+        void QueueWizard()
+        {
+            _wizard.Clear();
+            foreach (string k in WizardSteps) _wizard.Enqueue(k);
+        }
+
+        /// <summary>Open the next step once no popup is showing (called whenever a popup closes).</summary>
+        void NextWizardStep()
+        {
+            while (_wizard.Count > 0 && _popup == null)
+            {
+                string k = _wizard.Dequeue();
+                if (k == WizardDone)
+                {
+                    var test = _model.Find(SettingsModel.TestKey);
+                    if (test != null)
+                    {
+                        GoTo(SettingsModel.TestKey);
+                        _model.SetToggle(test, true);
+                        Changed();
+                    }
+                    Open(new ConfirmPopup("Setup complete",
+                        "The Edge Colour Test is on: the top of the TV should glow red, the right green, the bottom blue " +
+                        "and the left yellow. If not, change Start Position or Direction on this page.", "OK", () => { }, true));
+                    return;
+                }
+                var it = _model.Find(k);
+                if (it == null) continue;
+                GoTo(k);
+                switch (it.Kind)
+                {
+                    case ItemKind.Ip: Open(new IpPopup(_model, it, Changed)); break;
+                    case ItemKind.Number: Open(new NumberPopup(_model, it, Changed)); break;
+                    case ItemKind.Choice: Open(new ChoicePopup(_model, it, Changed)); break;
+                }
+            }
+        }
+
+        /// <summary>Show the page holding that setting with the setting focused.</summary>
+        void GoTo(string key)
+        {
+            for (int c = 0; c < _model.Categories.Count; c++)
+            {
+                int i = _model.Categories[c].Items.FindIndex(it => it.Key == key);
+                if (i < 0) continue;
+                ShowCategory(c);
+                _inItems = true;
+                FocusItem(i);
+                return;
+            }
         }
 
         protected override void OnPause()
@@ -82,6 +181,7 @@ namespace TizenAmbilight.Settings
 
         protected override void OnTerminate()
         {
+            _wizard.Clear();
             _timer?.Stop();
             CloseTopPopup();
             StopHeartbeat();
@@ -267,6 +367,19 @@ namespace TizenAmbilight.Settings
                             () => { _model.LoadProfile(id); Changed(); }));
                         break;
                     }
+                    if (it.Key == "_import")
+                    {
+                        if (_model.HasLegacySettings)
+                            Open(new ConfirmPopup("Import from TizenAmbilight",
+                                "Every setting of the original TizenAmbilight app replaces the current one here. " +
+                                "The LED strip updates straight away.", "Import",
+                                () => { _model.ImportLegacy(); Changed(); }));
+                        else
+                            Open(new ConfirmPopup("Import from TizenAmbilight",
+                                "No settings of the original app were found. It must still be installed and signed " +
+                                "with the same certificate as TizenAmbilightZen.", "OK", () => { }));
+                        break;
+                    }
                     if (it.Key == "_reset")
                         Open(new ConfirmPopup("Reset Settings",
                             "Every setting changed here goes back to the value installed with the app. " +
@@ -296,6 +409,7 @@ namespace TizenAmbilight.Settings
             p.Root.Unparent();
             p.Root.Dispose();
             Refresh();
+            NextWizardStep();
         }
 
         // ================================================================ service link
@@ -383,11 +497,13 @@ namespace TizenAmbilight.Settings
         /// <summary>The service package's shared/trusted directory, where it reads settings.json. This
         /// app is a separate package (see UserSettings); both are signed with the same author
         /// certificate, which is what lets this app write there.</summary>
-        static string LinkDir()
+        static string LinkDir() { return LinkDir(ServiceAppId); }
+
+        static string LinkDir(string serviceAppId)
         {
             try
             {
-                string d = ApplicationManager.GetInstalledApplication(ServiceAppId)?.SharedTrustedPath;
+                string d = ApplicationManager.GetInstalledApplication(serviceAppId)?.SharedTrustedPath;
                 if (!string.IsNullOrEmpty(d)) return d;
             }
             catch (Exception e) { Tizen.Log.Warn("AMBSET", "service app info: " + e.Message); }
@@ -396,10 +512,10 @@ namespace TizenAmbilight.Settings
             {
                 string own = Application.Current.DirectoryInfo.SharedTrusted;
                 string pkgDir = Path.GetDirectoryName(Path.GetDirectoryName(own.TrimEnd('/')));
-                return Path.Combine(Path.GetDirectoryName(pkgDir), ServiceAppId, "shared", "trusted");
+                return Path.Combine(Path.GetDirectoryName(pkgDir), serviceAppId, "shared", "trusted");
             }
             catch { }
-            return Path.Combine("/opt/usr/home/owner/apps_rw", ServiceAppId, "shared", "trusted");
+            return Path.Combine("/opt/usr/home/owner/apps_rw", serviceAppId, "shared", "trusted");
         }
     }
 }

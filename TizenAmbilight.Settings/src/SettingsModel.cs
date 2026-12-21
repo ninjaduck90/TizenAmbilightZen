@@ -83,6 +83,43 @@ namespace TizenAmbilight.Settings
 
         public bool HasUserValues { get { return _user.Count > 0; } }
 
+        /// <summary>settings.json of the original TizenAmbilight (package dev.ritwickverma.TizenAmbilight),
+        /// set by the app. Readable when both packages are signed with the same author certificate.</summary>
+        public string LegacySettingsPath;
+
+        public bool HasLegacySettings
+        {
+            get
+            {
+                try { return !string.IsNullOrEmpty(LegacySettingsPath) && File.Exists(LegacySettingsPath); }
+                catch { return false; }
+            }
+        }
+
+        /// <summary>No valid WLED address yet: the first start of a fresh install.</summary>
+        public bool NeedsSetup
+        {
+            get { var ip = Find("wledIp"); return ip != null && !UserSettings.IsIPv4(GetString(ip)); }
+        }
+
+        /// <summary>Copy every value from the original app's settings.json over the current ones.
+        /// Returns how many values were taken, or -1 if nothing could be read or saved.</summary>
+        public int ImportLegacy()
+        {
+            Dictionary<string, object> old;
+            try { old = HasLegacySettings ? UserSettings.Read(LegacySettingsPath) : null; }
+            catch (Exception e) { SaveError = e.Message; return -1; }
+            if (old == null || old.Count == 0) return -1;
+            int n = 0;
+            foreach (var kv in old)
+            {
+                if (kv.Key == TestKey || kv.Key == SmoothTestKey) continue;
+                _user[kv.Key] = kv.Value;
+                n++;
+            }
+            return Save() ? n : -1;
+        }
+
         // ================================================================ values
 
         // Values a preset puts in force; MUST match the presets in Ambilight.ReadConfig. Shown in
@@ -655,6 +692,12 @@ namespace TizenAmbilight.Settings
                 Dimmed = m => m.GetString(m.Find("captureBackend")) == "file", Kind = ItemKind.Number, Min = 4, Max = 73, Default = 24,
                 Step = 1, BigStep = 4,
                 Help = "Points the hardware sampler measures round the screen. More is finer but each updates more slowly."
+            });
+            support.Items.Add(new SettingItem
+            {
+                Key = "_import", Title = "Import from TizenAmbilight", Kind = ItemKind.Action,
+                Help = "Takes over every setting from the original TizenAmbilight app, if it is still installed " +
+                       "and signed with the same certificate. Install TizenAmbilightZen first, import, then uninstall the original."
             });
             support.Items.Add(new SettingItem
             {

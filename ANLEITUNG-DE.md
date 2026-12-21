@@ -24,10 +24,23 @@ Settings-App einstellbar. Details im [README](README.md#why-this-fork).
 > **Hinweis:** Die Änderungen dieses Forks sind „vibecoded“, also mit KI-Unterstützung (Claude)
 > entstanden und von ninjaduck90 auf dem eigenen Fernseher getestet. Nutzung auf eigenes Risiko.
 
-## 0. Eigene Startwerte
+## 0. Woher kommen die Einstellungen?
 
-`TizenAmbilight/config.example.json` nach `TizenAmbilight/config.json` kopieren und mindestens
-`wledIp` und `ledCount` eintragen. `config.json` wird nicht eingecheckt (steht in `.gitignore`).
+Beim **ersten Start** der App **TizenAmbilightZen Settings** auf dem Fernseher startet ein
+**Einrichtungsassistent**. Er fragt der Reihe nach: IP-Adresse des WLED-Controllers, Anzahl der LEDs,
+LEDs pro Seite, Startposition, Richtung und Streaming-Preset. Danach geht der Farbtest an (oben rot,
+rechts grün, unten blau, links gelb). Alles ist später in der App änderbar und bleibt bei Updates
+erhalten.
+
+Ist das originale **TizenAmbilight** noch installiert und mit **demselben Zertifikatsprofil**
+signiert, bietet die App stattdessen an, dessen Einstellungen zu **importieren** (auch später unter
+*Support → Import from TizenAmbilight*). Reihenfolge dafür: Zen installieren, importieren, dann die
+alten Apps deinstallieren.
+
+**Optional, nur für den eigenen Build:** `TizenAmbilight/config.example.json` nach
+`TizenAmbilight/config.json` kopieren und Werte eintragen. Diese Datei wird beim Bauen als Startwert
+ins Paket gelegt, der Assistent entfällt dann, wenn die IP schon drinsteht. `config.json` wird nie
+eingecheckt (steht in `.gitignore`), die Pakete aus den GitHub-Releases enthalten sie also nicht.
 Beispiel für einen 68er-Streifen mit starkem Grün:
 
     {
@@ -53,12 +66,12 @@ aktualisiert werden kann.
 
 ## 2. Alte Version entfernen
 
-TizenAmbilightZen hat eigene Paket-IDs (`dev.ninjaduck90.*`) und erscheint als eigene App. Deshalb
-auf dem Fernseher **beide** alten Apps deinstallieren, falls vorhanden: **TizenAmbilight** und
-**Ambilight Settings**. Sonst steuern zwei Dienste gleichzeitig den Streifen. Einstellungen aus der
-alten Settings-App werden nicht übernommen; deine Startwerte kommen aus der `config.json`.
+TizenAmbilightZen hat eigene Paket-IDs (`dev.ninjaduck90.*`) und erscheint als eigene App. Die alten
+Apps **TizenAmbilight** und **Ambilight Settings** müssen deshalb weg, sonst steuern zwei Dienste
+gleichzeitig den Streifen. Wer die alten Einstellungen übernehmen will, installiert Zen zuerst
+(Schritt 3), importiert sie beim ersten Start und deinstalliert erst dann die alten Apps.
 
-Danach den Fernseher **60 s vom Strom trennen**.
+Nach dem Deinstallieren den Fernseher **60 s vom Strom trennen**.
 
 ## 3. Beide Pakete mit DEMSELBEN Profil signieren und installieren
 
@@ -78,7 +91,8 @@ Danach den Fernseher **noch einmal 60 s vom Strom trennen**.
 
 ## 4. Einstellen
 
-Auf dem Fernseher **TizenAmbilightZen Settings** öffnen:
+Auf dem Fernseher **TizenAmbilightZen Settings** öffnen. Beim ersten Mal läuft der
+Einrichtungsassistent (siehe Schritt 0). Danach:
 * **LED Layout:** LEDs pro Seite, Start, Direction, Edge Colour Test
 * **Streaming → Streaming Preset:** Calm / Balanced / Lively / Responsive / Custom (Custom = Einzelwerte darunter)
 * **Picture → Video Preset:** Film / Standard / Gaming / Custom (für YouTube, Jellyfin, Spiele)
