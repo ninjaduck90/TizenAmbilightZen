@@ -650,6 +650,16 @@ namespace DecoderSelfTest
                     Check(m.SetToggle(test, true) && m.GetToggle(test) && !UserSettings.Read(us).ContainsKey(SettingsModel.TestKey),
                           "edge colour test turns on and is never persisted", "");
                     bool togglesOk = true; string bad = "";
+                    // Presets show their own values for the items they control, so test every toggle
+                    // with all presets on Custom ("0"), then put the presets back.
+                    var presetWas = new Dictionary<string, string>();
+                    foreach (string pk in new[] { "ppiPreset", "videoPreset", "colourPreset" })
+                    {
+                        var pi = m.Find(pk);
+                        if (pi == null) continue;
+                        presetWas[pk] = m.GetString(pi);
+                        m.SetString(pi, "0");
+                    }
                     foreach (var c in m.Categories)
                         foreach (var it in c.Items)
                         {
@@ -660,6 +670,7 @@ namespace DecoderSelfTest
                             m.SetToggle(it, was);
                             if (!off || !on) { togglesOk = false; bad += it.Key + " "; }
                         }
+                    foreach (var kv in presetWas) m.SetString(m.Find(kv.Key), kv.Value);
                     Check(togglesOk, "every toggle switches both off and on", bad);
                     var hdrBack = UserSettings.Read(us);
                     Check(hdrBack.ContainsKey("hdr") && (double)hdrBack["hdr"] == 1, "toggle on is stored as 1", "");

@@ -4,9 +4,9 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
-## [Unreleased]
+## [1.2.0] - 2026-12-21 (TizenAmbilightZen)
 
-### Added (ninjaduck90 fork)
+### Added (TizenAmbilightZen)
 - Calm streaming mode for the hardware sampler (DRM apps): `ppiAlpha`, `ppiAlphaCut`, `ppiCutAlpha`,
   `ppiPunch`, `ppiDespike` (median of three), `ppiDeadband`, with a *Streaming* page in the Settings app.
 - Presets: `ppiPreset`, `videoPreset`, `colourPreset`; per-zone floating-point glide (`videoGlide`,
