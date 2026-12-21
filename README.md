@@ -3,6 +3,7 @@
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![fork of dulfer/TizenAmbilight](https://img.shields.io/badge/fork_of-dulfer%2FTizenAmbilight-555)](https://github.com/dulfer/TizenAmbilight)
 [![vibecoded with Claude](https://img.shields.io/badge/vibecoded_with-Claude-d97757)](#vibecoded)
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/ninjaduck90)
 
 **A calm ambilight for Samsung Tizen TVs, made for streaming apps.** TizenAmbilightZen runs on the TV,
 reads the colours at the edges of the picture and sends them to a [WLED](https://kno.wled.ge/) LED
@@ -99,6 +100,11 @@ The upstream projects in turn build on [Hyperion](https://github.com/hyperion-pr
 
 Problems with this version: [issues here](https://github.com/ninjaduck90/TizenAmbilightZen/issues).
 Problems that also happen with the original app are better reported upstream.
+
+## Support
+
+If TizenAmbilightZen makes your evenings calmer, you can buy me a coffee on
+[Ko-fi](https://ko-fi.com/ninjaduck90). Completely optional.
 
 ## License
 
