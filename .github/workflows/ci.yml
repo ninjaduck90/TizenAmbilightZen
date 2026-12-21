@@ -21,6 +21,8 @@ jobs:
         run: |
           python3 tools/check-secrets.py --all
           python3 tools/check-apps2samsung.py
+          manifest=$(sed -n 's/.*<manifest[^>]* version="\([^"]*\)".*/\1/p' TizenAmbilightZen/tizen-manifest.xml)
+          grep -q "Version = \"v$manifest\";" TizenAmbilightZen/src/Program.cs || { echo "Ambilight.Version in Program.cs must be v$manifest" >&2; exit 1; }
       - name: Host test harness
         run: dotnet run --project decoder-selftest/DecoderSelfTest.csproj
       - name: Build TPKs

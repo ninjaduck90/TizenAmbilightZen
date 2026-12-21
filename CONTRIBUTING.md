@@ -25,7 +25,7 @@ whether it worked or not. Open an issue with the **Device report** template and 
    python3 tools/check-secrets.py --staged
    ```
 
-4. If the change alters behaviour on the TV, bump `Ambilight.Version` in `Program.cs` and say in the
+4. If the change alters behaviour on the TV, bump the version in both manifests and `Ambilight.Version` in `Program.cs` and say in the
    MR how you verified it on a device. If you could not, say that too.
 
 House rules:

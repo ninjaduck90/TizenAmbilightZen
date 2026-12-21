@@ -72,9 +72,9 @@ namespace TizenAmbilight
     static partial class Ambilight
     {
         public const string AppId = "dev.ninjaduck90.TizenAmbilightZen";
-        // Bump this whenever behaviour changes. It sat at "v3" through the HDR decode, the BT.2020->709
-        // gamut map and the adaptive tone curve, which made build identification useless in telemetry.
-        public const string Version = "v8";
+        // The app version, shown in the Settings app and reported in telemetry. It MUST equal "v" + the
+        // version in both tizen-manifest.xml files (CI checks this). Upstream used build ids up to "v8".
+        public const string Version = "v1.2.1";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration

@@ -21,7 +21,7 @@ import time
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP_ID = "dev.ninjaduck90.TizenAmbilightZen"
 TPK = os.path.join(REPO, "TizenAmbilightZen", "bin", "Release", "tizen90",
-                   "dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk")
+                   "dev.ninjaduck90.TizenAmbilightZen-1.2.1.tpk")
 PAUSED_STATUS = "paused by control channel (no capture calls)"
 
 

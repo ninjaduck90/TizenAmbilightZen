@@ -4,6 +4,12 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [1.2.1] - 2026-12-21
+
+### Fixed
+- The Settings app showed the old build id `v8` as version; the app version now follows the package
+  version (`v1.2.1`), and CI checks that both stay equal.
+
 ## [1.2.0] - 2026-12-21 (TizenAmbilightZen)
 
 ### Changed (TizenAmbilightZen)

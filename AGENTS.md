@@ -7,7 +7,7 @@ Build (needs .NET 8 SDK only; `Tizen.NET.Sdk/1.1.9` restored from NuGet, no Tize
 ```bash
 dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release -v:m
 ```
-Output: `TizenAmbilightZen/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-1.2.0.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
+Output: `TizenAmbilightZen/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-1.2.1.tpk` (log prints `is signed with Default Certificates!`; that TPK installs on no retail TV until re-signed).
 Settings: `TizenAmbilightZen/config.json` (gitignored, holds LAN addresses) is bundled as `res/config.json`; without it the committed template `config.example.json` ships instead. Local settings may select the S95B sampler; never overwrite them with the template or commit them.
 
 Helpers (host side, plain `python3`, stdlib only):
@@ -94,7 +94,7 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 ## Code conventions
 - C#: block-scoped `namespace TizenAmbilight { }` in every src file, `public static class` per concern, XML `///` doc comments that record *why* (several describe past bugs). No analyzers/`.editorconfig`/formatter in repo. Zero NuGet dependencies by design; keep it that way.
 - `CS0649` is suppressed in the app csproj (`NoWarn`).
-- Bump `Ambilight.Version` (currently `"v7"`) in `Program.cs` whenever behaviour changes, so telemetry identifies the build. Documentation-only changes do not need a behaviour-version bump.
+- `Ambilight.Version` in `Program.cs` is `"v" +` the manifest version; bump all three together whenever behaviour changes (CI checks they match). Documentation-only changes do not need a version bump.
 - Control tokens take numbers only; validate ranges in the `Control.cs` token switch. A new end-user tunable also gets a `config.json` key; if it belongs in the Apps2Samsung form, add the line to `config.example.json` and a field to the catalog entry, then run `tools/check-apps2samsung.py`.
 - Python: stdlib `argparse` + `http.server`, shebang `python3`; no linter or type checker configured.
 - Commits: no enforced style; history uses `type: summary` (`security:`, `gitignore:`) with an explanatory body. Use conventional commits.
