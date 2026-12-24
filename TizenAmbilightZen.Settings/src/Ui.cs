@@ -236,10 +236,10 @@ namespace TizenAmbilight.Settings
             _typed = "";
             switch (key)
             {
-                case KeyNames.Left: Set(_v - _it.Step); return true;
-                case KeyNames.Right: Set(_v + _it.Step); return true;
-                case KeyNames.Down: Set(_v - _it.BigStep); return true;
-                case KeyNames.Up: Set(_v + _it.BigStep); return true;
+                case KeyNames.Left: Set(_m.Stepped(_it, _v, -_it.Step)); return true;
+                case KeyNames.Right: Set(_m.Stepped(_it, _v, _it.Step)); return true;
+                case KeyNames.Down: Set(_m.Stepped(_it, _v, -_it.BigStep)); return true;
+                case KeyNames.Up: Set(_m.Stepped(_it, _v, _it.BigStep)); return true;
                 case KeyNames.Ok:
                 case KeyNames.Back: return false;
             }

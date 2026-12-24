@@ -123,10 +123,10 @@ namespace TizenAmbilight
             w["backend_cfg"] = cfg.CaptureBackend;
             w["backend_active"] = st.BackendActive;
             w["ppi_auto_engaged"] = _ppiAuto;
-            w["drm_streak"] = (long)_drmStreak;
+            w["drm_streak"] = (long)_gate.DrmStreak;
             w["last_plane_frame"] = _lastPlaneInfo;
             w["ppi_engage_mode"] = PpiEngageMode;
-            w["foreground_app"] = ForegroundProbe.Cached(60);   // at most one fresh read a minute (it can take up to 0.8 s)
+            w["foreground_app"] = cfg.HasTelemetry ? ForegroundProbe.Cached(60) : "not read";   // blocks up to 0.8 s: only when somebody gets it, at most once a minute
             w["notready_engages"] = NotReadyEngages;
             w["settle_auto"] = SettleAutoNote + "; auto_ms=" + PpiCapture.AutoSettleMs + " used_ms=" + PpiCapture.EffectiveSleepMs +
                                " setting=" + (PpiCapture.SleepOverrideMs >= 0 ? PpiCapture.SleepOverrideMs + "ms" : "Auto") +

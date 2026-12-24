@@ -65,7 +65,7 @@ areas, each showing its strongest colour. In Game Mode on the sampler, Dominant 
 follows the very edge; 12-15 % averages more of the picture. On the sampler path it moves the spots
 further in.
 
-**Game Mode Measure Wait** (`ppiGameSettleMs`, 0-60 ms, 0 = *Auto*): how long the sampler waits per
+**Game Mode Measure Wait** (`ppiGameSettleMs`, 10-60 ms, 0 = *Auto*): how long the sampler waits per
 reading in Game Mode. *Auto* uses the value measured for your TV model (S90H: 34 ms with no early
 reads, measured with a 60 Hz test video and in a 120 Hz PS5 game, about 57 readings a second) and the
 safe 40 ms on every other TV (about 49 a second), and adds 1-2 ms if early reads show up while you play.

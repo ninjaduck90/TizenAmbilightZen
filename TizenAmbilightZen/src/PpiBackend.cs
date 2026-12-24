@@ -11,15 +11,11 @@ namespace TizenAmbilight
         // the video processor's own RGB-measure block (libvideoenhance ppi_ve_*) is the only on-TV source
         // left. Selection:
         //   backend=2        force the sampler (diagnostics, and the way to test under DRM on demand)
-        //   backend=0 / none the plane; AUTOMATICALLY hands over to the sampler after PpiEnterStreak
-        //                    consecutive rc=-4, and back on the first rc=0.
+        //   backend=0 / none the plane; AUTOMATICALLY hands over to the sampler after a run of
+        //                    rc=-4 (PlaneGate), and back on the first rc=0.
 
-        /// <summary>Consecutive rc=-4 before the sampler takes over. rc=-1 (the normal post-start
-        /// "not ready" burst) neither counts nor resets, so a -4/-1 mix still qualifies.</summary>
-        const int PpiEnterStreak = 3;
-
+        static readonly PlaneGate _gate = new PlaneGate();   // when to start the sampler, when to hold dark
         static bool _ppiAuto;
-        static int _drmStreak;
         // Some TVs (seen on a 2025 S90H) answer protected playback with rc=-1 ("not ready") instead of rc=-4.
         // config ppiNotReadyFallback: treat a long rc=-1 run as protected video, but ONLY when it started right
         // after real video frames (video -> -1 with no gap). A menu or a TV start with no video never had
@@ -114,25 +110,23 @@ namespace TizenAmbilight
         static DateTime _rcSince = DateTime.UtcNow;
         static void NotePlaneRc(int rc)
         {
-            if (rc == _rcLast) return;
             DateTime now = DateTime.UtcNow;
+            _gate.Note(rc, now);
+            if (rc == _rcLast) return;
             lock (_rcHist)
             {
                 if (_rcLast != int.MinValue)
                     _rcHist.Enqueue(_rcSince.ToString("HH:mm:ss") + " rc=" + _rcLast + " for " + Math.Round((now - _rcSince).TotalSeconds, 1) + " s");
                 while (_rcHist.Count > 24) _rcHist.Dequeue();
             }
-            if (_rcLast != int.MinValue && _rcLast != 0) _rcBeforeZero = _rcLast;
             _rcLast = rc; _rcSince = now;
         }
-        static int _rcBeforeZero;
 
-        /// <summary>Light in App Menus off: picture frames that come straight after an app menu (rc=-1) are
-        /// held dark until they last 4 s. Netflix menus flick to rc=0 for 1-3 s (previews), which would
-        /// flash the light. A pause comes from the film (rc=-4) and lights at once.</summary>
+        /// <summary>Light in App Menus off: picture frames right after an app menu are held dark until they
+        /// last 4 s (previews would flash the light). See <see cref="PlaneGate"/>.</summary>
         static bool MenuFlashHold(Config cfg)
         {
-            return !cfg.PpiNotReadyFallback && _rcLast == 0 && _rcBeforeZero == -1 && (DateTime.UtcNow - _rcSince).TotalSeconds < 4.0;
+            return !cfg.PpiNotReadyFallback && _gate.HoldDark(DateTime.UtcNow);
         }
         static string PlaneRcHistory()
         {

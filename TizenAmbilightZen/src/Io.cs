@@ -161,6 +161,8 @@ namespace TizenAmbilight
         static double _adaptGamma;
         static int _lastMedianCode;
         static volatile string _modelName = "";
+        static volatile bool _tvInfoKnown;      // _firmware, _platform and _modelName are final
+        const int TvInfoRetryMaxMs = 60000;
         static volatile string _powerErr;
         static long _powerPolls;
         static long _powerFails;        // probes that could not answer (assumed ON)
@@ -245,34 +247,44 @@ namespace TizenAmbilight
             string settingsSig = null;
             var swCtrl = Stopwatch.StartNew();
             var swPower = Stopwatch.StartNew();
-            bool tvInfoRead = false;
+            var swTvInfo = Stopwatch.StartNew();
+            int tvInfoWaitMs = 0, tvInfoAnswers = 0;
             while (true)
             {
                 try
                 {
-                    // ONCE at startup: record the TV firmware. The capture ABI was reverse-engineered
-                    // against one build and the API exposes no version for it, so a firmware upgrade can
-                    // change the param layout or the plane format SILENTLY. Recording the validated
-                    // build turns that into a one-line diff in the telemetry instead of a mystery.
-                    if (!tvInfoRead)
+                    // At startup, again until the TV answered: record the TV firmware and model. The capture
+                    // ABI was reverse-engineered against one build and the API exposes no version for it, so a
+                    // firmware upgrade can change the param layout or the plane format SILENTLY. Recording the
+                    // validated build turns that into a one-line diff in the telemetry instead of a mystery.
+                    // After power was cut the TV's own API can start later than this service. Without the model
+                    // name Game Mode stays on the safe 40 ms for the whole session, so ask again (5 s ... 60 s apart).
+                    // While the API does not answer the power probe either, only once a minute: a call can take 5 s.
+                    if (!_tvInfoKnown && (tvInfoWaitMs == 0 ||
+                        swTvInfo.ElapsedMilliseconds >= (_powerKnown && _powerErr == null ? tvInfoWaitMs : TvInfoRetryMaxMs)))
                     {
-                        tvInfoRead = true;
+                        tvInfoWaitMs = Math.Min(TvInfoRetryMaxMs, tvInfoWaitMs == 0 ? 5000 : tvInfoWaitMs * 2);
                         try
                         {
                             string root = HttpGet("http://127.0.0.1:8001/api/v2/");
                             if (root != null)
                             {
-                                _firmware = PowerStateProbe.ExtractStringValue(root, "firmwareVersion") ?? "";
-                                _modelName = PowerStateProbe.ExtractStringValue(root, "modelName") ?? "";
+                                string model = PowerStateProbe.ExtractStringValue(root, "modelName") ?? "";
                                 // The version signal that actually works. Cross-boot comparison means an
                                 // OS upgrade announces itself instead of silently changing the ABI.
-                                _platform = CheckPlatformChange() ?? "unavailable";
-                                L("TV: model=" + _modelName + " firmware=" + _firmware +
+                                if (tvInfoAnswers == 0) _platform = CheckPlatformChange() ?? "unavailable";
+                                _firmware = PowerStateProbe.ExtractStringValue(root, "firmwareVersion") ?? "";
+                                _modelName = model;
+                                // set last: the render thread uses the three values above once this is true.
+                                // A TV that answers but never names its model is not asked for ever.
+                                _tvInfoKnown = model.Length > 0 || ++tvInfoAnswers >= 5;
+                                if (_tvInfoKnown) L("TV: model=" + _modelName + " firmware=" + _firmware +
                                   " | capture ABI validated against firmware " + ValidatedFirmware +
                                   " - if this differs, re-verify the plane layout and param offsets");
                             }
                         }
                         catch (Exception e3) { L("tv info read failed: " + e3.GetType().Name); }
+                        swTvInfo.Restart();
                     }
                     if (swSettings.ElapsedMilliseconds >= SettingsPollMs)
                     {

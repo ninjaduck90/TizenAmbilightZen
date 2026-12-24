@@ -153,7 +153,7 @@ zone count.
 | `punch` / `punchFrames` | `0.15` / `5` | brief brightness overshoot on a cut |
 | `floor` | `0` | minimum zone level. 0 keeps true blacks. Must exceed `black` to have any effect. |
 | `staleMs` / `staleLevel` | `6000` / `0.35` | fade to this level after the picture has been frozen this long |
-| `targetFps` | `25` | frame-rate cap (0 = uncapped) |
+| `targetFps` | `25` | frame-rate cap (0 = "Unlimited", stops at 60) |
 | **Sampling** | | |
 | `bandFrac` | `0.08` | depth of the sampled border band, as a fraction of the frame (0.02-0.5; Settings app: *Edge Depth*, 3-30 %) |
 | `zoneSample` | `3` | pixel stride inside a zone (1 = every pixel) |

@@ -492,7 +492,7 @@ namespace TizenAmbilight.Settings
             bool onLayout = test != null && _model.Categories[_cat].Items.Contains(test);
             string beat = onLayout && _model.GetToggle(test) ? UserSettings.HeartbeatTest : UserSettings.HeartbeatOpen;
             // The smoothing / white balance test stays on on EVERY page until it is set back to "Off"
-            // (or the app closes), so values can be changed in Picture/Streaming while it runs.
+            // (or the app closes), so values can be changed on other pages while it runs.
             if (SmoothTestRunning())
                 beat = UserSettings.HeartbeatSmooth + _model.GetString(_model.Find(SettingsModel.SmoothTestKey));
             if (_popup is SettleTestPopup) beat = UserSettings.HeartbeatSettle;   // the test picture is showing

@@ -365,7 +365,7 @@ WLED then reverts to its own stored colour, which is how an ambilight ends up gl
 
 * **Power state is probed on the TV itself.** The app reads `http://127.0.0.1:8001/api/v2/`, which is
   reachable from inside a sideloaded app's sandbox, and caches the answer for 1 s. In standby the
-  capture call is skipped entirely, because a blind loop hammers an API that is known to burst and then
+  capture call is skipped entirely and the sampler is parked, because a blind loop hammers an API that is known to burst and then
   stop. The probe **fails toward trying**: if it cannot answer, the app assumes the panel is on and
   keeps capturing, so a broken probe can never make it treat an awake TV as off.
 * **A stale frame is not a live frame.** A closed or paused video leaves its last decoded frame in the

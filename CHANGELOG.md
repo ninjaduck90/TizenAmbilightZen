@@ -4,6 +4,25 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [1.3.1] - 2026-12-24
+
+### Fixed
+- **The light came back 4-6 s late when a film started from an app menu.** While the plane gives no
+  picture it is now asked at least every 0.5 s (before: every 2 s), so the light follows after about 1 s.
+- **Short gaps in the picture switched the light off for about 5 s** (new in 1.3.0). Only a picture after
+  a real app menu (`rc=-1` for 1.5 s or longer, or right after a film) is still held dark for 4 s.
+- **Standby:** the sampler stops measuring while the screen is off, and the black is re-sent every second
+  instead of every 3 s, so a lost packet no longer lets WLED show its own colour. Turning the TV on in an
+  app menu no longer lights the strip (*Light in App Menus* off).
+- **Update Rate *Unlimited*** stops at about 60 per second. On the sampler it sent tens of thousands of
+  packets per second.
+- The TV model and firmware are read again when the TV's own API was not ready at the start. Before,
+  Game Mode stayed on the safe 40 ms until the next restart. A stored Measure Wait is no longer
+  overwritten while they are unknown.
+- The strip stays dark during *Test Measure Wait* instead of falling back to WLED's own colour.
+- *Game Mode Measure Wait* no longer offers 1-9 ms, which the service ignored.
+- Help texts no longer name pages that 1.3.0 removed.
+
 ## [1.3.0] - 2026-12-24
 
 Field-tested on a 2025 Samsung S90H with Netflix, Prime Video and a PS5. Background and measurements:

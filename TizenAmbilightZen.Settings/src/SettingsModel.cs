@@ -16,6 +16,7 @@ namespace TizenAmbilight.Settings
         public double Min, Max, Step = 1, BigStep = 10, Default, Scale = 1;
         public int Decimals;
         public string Unit = "";
+        public double MinNonZero;                   // values between 0 and this do not exist (0 = no such gap)
         public string ZeroLabel;                    // shown instead of 0 ("Auto", "Off", ...)
         public string[] Choices, ChoiceLabels;
         public string DefaultChoice;
@@ -191,7 +192,16 @@ namespace TizenAmbilight.Settings
             double max = MaxOf(it);
             if (v < it.Min) v = it.Min;
             if (v > max) v = max;
+            if (it.MinNonZero > 0 && v < it.MinNonZero) v = 0;           // the service treats it as 0 too
             return v;
+        }
+
+        /// <summary>One step in the editor. Jumps over the values below MinNonZero in both directions.</summary>
+        public double Stepped(SettingItem it, double from, double delta)
+        {
+            double v = from + delta;
+            if (delta > 0 && v < it.MinNonZero) v = it.MinNonZero;
+            return Clamp(it, v);
         }
 
         public bool SetNumber(SettingItem it, double shown)
@@ -388,6 +398,7 @@ namespace TizenAmbilight.Settings
                 }
             }
             double v = GetNumber(it);
+            if (it.MinNonZero > 0 && v < it.MinNonZero) v = 0;
             int edge = Array.IndexOf(EdgeKeys, it.Key);
             if (v == 0 && edge >= 0) return "Auto (" + EffectiveEdges()[edge] + ")";
             if (v == 0 && it.Key == "ledCount") return "Auto (" + ZoneTotal() + ")";
@@ -580,7 +591,7 @@ namespace TizenAmbilight.Settings
                     Key = wb[0], Title = wb[1], Kind = ItemKind.Number, Min = 0.30, Max = 1.50, Default = 1.0,
                     Step = 0.02, BigStep = 0.10, Decimals = 2,
                     Help = "Brightness of this LED channel. Yellow too green: lower green (about 0.70-0.85). White too blue: lower blue. " +
-                           "Applies to all sources and profiles. Start the test pattern 'White / Yellow / Orange' and adjust here."
+                           "Applies to HDMI and streaming. To adjust it, start the pattern 'White / Yellow / Orange' on the Tests page, then come back here."
                 });
             }
             picture.Items.Add(new SettingItem
@@ -660,7 +671,7 @@ namespace TizenAmbilight.Settings
             {
                 Key = "targetFps", Title = "Update Rate", Kind = ItemKind.Number, Min = 0, Max = 60, Default = 25,
                 Step = 1, BigStep = 5, Unit = "per second", ZeroLabel = "Unlimited",
-                Help = "Higher is more fluid but uses more of the TV's processor. 25 looks continuous."
+                Help = "Higher is more fluid but uses more of the TV's processor. 25 looks continuous. Unlimited stops at about 60, more would overload WLED."
             });
             cats.Add(picture);
 
@@ -753,12 +764,12 @@ namespace TizenAmbilight.Settings
             });
             stream.Items.Add(new SettingItem
             {
-                Key = "ppiGameSettleMs", Title = "Game Mode Measure Wait", Kind = ItemKind.Number, Min = 0, Max = 60, Default = 0,
+                Key = "ppiGameSettleMs", Title = "Game Mode Measure Wait", Kind = ItemKind.Number, Min = 0, Max = 60, Default = 0, MinNonZero = 10,
                 Step = 1, BigStep = 5, Unit = "ms", ZeroLabel = "Auto",
                 Help = "Only for consoles in Game Mode on TVs that hide the picture there (measured at a few points). In Game Mode, " +
                        "the TV needs a longer wait than for films. Auto uses a safe 40 ms, or a value measured " +
                        "on your TV model (S90H: 34 ms with no errors at 60 and 120 Hz), and adds 1-2 ms if errors show up. " +
-                       "Too low gives flicker or wrong colours: then set it higher."
+                       "Too low gives flicker or wrong colours: then set it higher. By hand: 10 to 60 ms."
             });
             stream.Items.Add(new SettingItem
             {
@@ -775,7 +786,7 @@ namespace TizenAmbilight.Settings
                 Key = "ppiSaturation", Title = "Streaming Colour", Kind = ItemKind.Number, Min = 0, Max = 2.0, Default = 1.0,
                 Step = 0.05, BigStep = 0.25, Decimals = 2,
                 Help = "Colour intensity for protected apps only. 1.00 shows the measured colours as they are; up to about 1.40 for a more vivid look. " +
-                       "Colour under Picture is for HDMI only."
+                       "The setting Colour on this page is for HDMI and Game Mode."
             });
             stream.Items.Add(new SettingItem
             {
@@ -791,13 +802,13 @@ namespace TizenAmbilight.Settings
                 profiles.Items.Add(new SettingItem { Key = "_profile:" + p.Id, Title = p.Title, Kind = ItemKind.Action, Help = p.Help });
             cats.Insert(1, profiles);
 
-            var smooth = new Category { Title = "Smoothing Test", Description = "Test patterns on the LED strip. They keep running while you change values in Picture or Streaming, until you set them to Off." };
+            var smooth = new Category { Title = "Smoothing Test", Description = "Test patterns on the LED strip. They keep running while you change values on other pages, until you set them to Off." };
             smooth.Items.Add(new SettingItem
             {
                 Key = SmoothTestKey, Title = "Test Pattern", Kind = ItemKind.Choice, Transient = true, DefaultChoice = "0",
                 Choices = new[] { "0", "1", "2", "3", "4", "5", "6", "7" },
-                ChoiceLabels = new[] { "Off", "Chaser (Picture/PS5)", "Chaser (Streaming)",
-                                       "Colour Change + Noise (Picture/PS5)", "Colour Change + Noise (Streaming)", "Chaser, unsmoothed",
+                ChoiceLabels = new[] { "Off", "Chaser (HDMI / PS5)", "Chaser (Streaming)",
+                                       "Colour Change + Noise (HDMI / PS5)", "Colour Change + Noise (Streaming)", "Chaser, unsmoothed",
                                        "White / Yellow / Orange (White Balance)", "All Main Colours (2 s each)" },
                 Help = "Chaser: a dot circles the TV; good smoothing pulls a soft tail behind it. " +
                        "Colour Change + Noise: a new colour every 3 s, and the light should stay calm in between. " +
@@ -806,7 +817,7 @@ namespace TizenAmbilight.Settings
             smooth.Items.Add(new SettingItem
             {
                 Key = "_smoothInfo", Title = "Applies instantly", Kind = ItemKind.Info,
-                Info = m => "Pick a test pattern, then change values in Picture/Streaming"
+                Info = m => "Pick a test pattern, then change values on the HDMI / PS5, Streaming or Colours page"
             });
             cats.Insert(2, smooth);
 

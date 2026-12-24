@@ -220,7 +220,9 @@ immediately. A one-reading flash never reaches the strip.
 
 With *Light in App Menus* off (default), `rc=-1` for **1.5 s** while the sampler runs (1.0 s if the
 foreground app just changed) fades the strip out over 0.5 s (`menuFadeMs`, 0 = straight off). A picture right after a menu must last 4 s before it
-lights the strip, so previews do not flash. Films and paused films keep their light. Console menus in
+lights the strip, so previews do not flash. An `rc=-1` shorter than 1.5 s is a gap in the picture, not a
+menu, and changes nothing (unless a film ended just before it). A film started from a menu lights after
+about 1 s: the plane is asked every 0.5 s, and `rc=-4` must last 0.5 s. Films and paused films keep their light. Console menus in
 Game Mode cannot be recognised (see above), so they stay lit.
 
 ## Foreground app

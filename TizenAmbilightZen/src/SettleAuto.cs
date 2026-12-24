@@ -26,6 +26,7 @@ namespace TizenAmbilight
         const string SettleFile = "settle-auto.txt";
         const int SettleMinMs = 12;
         static bool _settleLoaded;
+        static bool _settleKeyFinal;               // loaded with the TV's firmware and platform known
         static int _settleCandidate = -1;          // first of two agreeing sweeps
         static int _settleSeqSeen;
         static DateTime _settleLastReqUtc = DateTime.MinValue;
@@ -60,6 +61,7 @@ namespace TizenAmbilight
         static void SettleLoad()
         {
             _settleLoaded = true;
+            _settleKeyFinal = _tvInfoKnown;
             try
             {
                 string p = SettlePath();
@@ -87,9 +89,36 @@ namespace TizenAmbilight
         /// again later, so one bad test cannot pin a TV to its slow value for good.</summary>
         static void SettleSave(int ms)
         {
+            if (!_tvInfoKnown && StoredForOtherKey()) return;   // the TV has not said who it is: keep the stored value
             if (ms <= 0) { try { File.Delete(SettlePath()); } catch { } return; }
             try { File.WriteAllLines(SettlePath(), new[] { SettleKey(), ms.ToString(), _settleFloor.ToString() }); }
             catch (Exception e) { L("settle-auto: save failed: " + e.Message); }
+        }
+
+        static bool StoredForOtherKey()
+        {
+            try
+            {
+                if (!File.Exists(SettlePath())) return false;
+                string[] lines = File.ReadAllLines(SettlePath());
+                return lines.Length > 0 && lines[0] != SettleKey();
+            }
+            catch { return true; }
+        }
+
+        /// <summary>The TV named its firmware and model only after the value was loaded: load it again under the
+        /// right key. A longer wait found in the meantime is kept, as raised values never go down.</summary>
+        static void SettleReload()
+        {
+            int found = PpiCapture.AutoSettleMs;
+            PpiCapture.AutoSettleMs = -1;
+            SettleLoad();
+            if (found > PpiCapture.AutoSettleMs)
+            {
+                PpiCapture.AutoSettleMs = found; SettleSave(found);
+                SettleAutoNote = "kept: " + found + " ms";
+            }
+            L("settle-auto: TV info arrived late, value loaded again: " + SettleAutoNote);
         }
 
         /// <summary>Render thread, sampler path only. Starts sweeps and turns their results into the value.</summary>
@@ -112,9 +141,10 @@ namespace TizenAmbilight
             }
             if (!_settleLoaded)
             {
-                if (string.IsNullOrEmpty(_firmware) && (now - ppiSince).TotalSeconds < 30) return;   // TV info pending
+                if (!_tvInfoKnown && (now - ppiSince).TotalSeconds < 30) return;   // TV info pending
                 SettleLoad();
             }
+            else if (!_settleKeyFinal && _tvInfoKnown) SettleReload();
             int tv = PpiCapture.SafeMs;      // ceiling: the TV value, in game mode the game-mode ceiling
             if (tv <= SettleMinMs) { SettleAutoNote = "TV value " + tv + " ms is already short"; return; }
 

@@ -74,7 +74,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ninjaduck90.TizenAmbilightZen";
         // The app version, shown in the Settings app and reported in telemetry. It MUST equal "v" + the
         // version in both tizen-manifest.xml files (CI checks this). Upstream used build ids up to "v8".
-        public const string Version = "v1.3.0";
+        public const string Version = "v1.3.1";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
@@ -101,7 +101,11 @@ namespace TizenAmbilight
                                               // (was 5000: the stale 5 s cache WAS the "~5 s stuck" delay)
         const int PowerPollTimeoutSec = 2;    // short: a stalled probe must not stall the loop
         const int OffSleepMs = 500;           // panel off: short first sleep so RESUME is fast ...
-        const int OffSleepIdleMs = 3000;      // ... then back off to this once standby looks settled
+        const int OffSleepIdleMs = 1000;      // ... then back off to this once standby looks settled. The black is
+                                              // re-sent once per pass and lasts 4 s, so two lost packets are fine
+
+        /// <summary>Frame rate of "Unlimited" (targetFps 0).</summary>
+        const int UnlimitedFps = 60;
 
         // ---- progressive backoff for the ON-but-failing case ----
         // When the panel reports ON but captures keep failing, hammering a fixed 200 ms only makes
@@ -458,19 +462,30 @@ namespace TizenAmbilight
                         // way for the entire standby - a strip glowing orange while the TV is off.
                         // Rate-limited internally, so calling it every iteration is safe.
                         if (!powerWasOff) powerWasOff = true;
+                        // The sampler measures in its own thread: stop it, or it keeps asking the panel all night.
+                        PpiCapture.Park();
+                        _wasPpi = false;
+                        _menuSinceUtc = DateTime.MinValue;
+                        if (!cfg.PpiNotReadyFallback)
+                        {
+                            // After waking up the plane decides again: a film brings the sampler back in about a
+                            // second, a menu stays dark. With Light in App Menus on, the sampler just resumes.
+                            _ppiAuto = false;
+                            _gate.ResetDrm();
+                        }
                         HoldBlackout(cfg, "panel on->standby: strip blanked, holding black (" +
                                           cfg.LedCount + " LEDs)");
                         // ADAPTIVE standby sleep. The first ~20 iterations use the SHORT sleep so a
                         // panel that is merely transitioning (source switch, video closing) resumes
                         // capture within ~0.5 s instead of the old flat 4 s. Only once standby looks
-                        // genuinely settled do we back off and stop polling hard.
+                        // genuinely settled do we back off to 1 s.
                         // Per-EPISODE counter. This used to test st.PowerSkipped, which is incremented
                         // for the life of the process and never reset - so after the first standby
-                        // episode passed 20 iterations, EVERY later brief off slept the long 3 s and
+                        // episode passed 20 iterations, EVERY later brief off slept the long pause and
                         // the documented "resume within ~0.5 s" never applied again.
                         standbyEpisode++;
                         int standbySleep = (standbyEpisode <= 20) ? OffSleepMs : OffSleepIdleMs;
-                        if (st.PowerSkipped == 1 || st.PowerSkipped % 10 == 0)
+                        if (st.PowerSkipped == 1 || st.PowerSkipped % 60 == 0)
                             L("panel standby: capture SKIPPED (" + st.PowerSkipped +
                               " total), sleeping " + standbySleep + " ms");
                         MaybePost(cfg, captureDir, layout, smoothed, st);
@@ -537,6 +552,7 @@ namespace TizenAmbilight
                     if (_uiHeartbeat == UserSettings.HeartbeatSettle)
                     {
                         SettleUiStep(cfg, st);
+                        HoldBlackout(cfg, "measure wait test: strip dark");   // else WLED falls back to its own colour
                         st.LastStatus = "measure wait test (settings app)";
                         MaybeWriteStatus(cfg, st);
                         MaybePost(cfg, captureDir, layout, smoothed, st);
@@ -597,7 +613,6 @@ namespace TizenAmbilight
                             capMs = vr.CaptureMs;
                             if (vr.HasFrame)
                             {
-                                _drmStreak = 0;
                                 _lastPlaneFrameUtc = DateTime.UtcNow;
                                 _lastPlaneInfo = vr.W + "x" + vr.H + " at " + DateTime.UtcNow.ToString("HH:mm:ss") + " UTC";
                                 _notReadySinceUtc = DateTime.MinValue;
@@ -611,11 +626,9 @@ namespace TizenAmbilight
                             else if (vr.Rc == -4)
                             {
                                 // rc=-4 is DRM: the plane is withheld. rc=-1 ("not ready") is the normal
-                                // post-start burst and must NOT trigger the fallback, and it must not
-                                // reset the streak either, or an rc=-4/-1 mix would never qualify.
-                                if (_drmStreak < 1000000) _drmStreak++;     // telemetry value; bounded
+                                // post-start burst and must NOT trigger the fallback (see PlaneGate).
                                 if (vr != PlaneAssumedLocked) _menuSinceUtc = DateTime.MinValue;   // a real rc=-4 answer
-                                if (!_ppiAuto && _drmStreak >= PpiEnterStreak && EnsurePpi(cfg))
+                                if (!_ppiAuto && _gate.SamplerDue(DateTime.UtcNow) && EnsurePpi(cfg))
                                 {
                                     _ppiAuto = true; st.PpiSwitches++;
                                     PpiEngageMode = "drm";
@@ -625,7 +638,7 @@ namespace TizenAmbilight
                                     if (PpiCapture.ShouldResetBars((DateTime.UtcNow - _lastPlaneFrameUtc).TotalSeconds < 10, _planeKeptBars, _fgAtEngage, fgNow))
                                         PpiCapture.ResetBars("new source (" + (_fgAtEngage != null && _fgAtEngage != fgNow ? "foreground " + _fgAtEngage + " -> " + fgNow : "plane picture without the bars") + ")");
                                     _fgAtEngage = fgNow;
-                                    L("video plane rc=-4 x" + _drmStreak + " (DRM): falling back to the ppi_ve hardware sampler");
+                                    L("video plane rc=-4 x" + _gate.DrmStreak + " (DRM): falling back to the ppi_ve hardware sampler");
                                 }
                             }
                             else if (vr.Rc == -1 && vr != PlaneAssumedLocked && !cfg.PpiNotReadyFallback && _ppiAuto && !forcePpi)
@@ -645,7 +658,7 @@ namespace TizenAmbilight
                                 }
                                 else if ((nowMenu - _menuSinceUtc).TotalSeconds >= (_menuFast ? 1.0 : 1.5))
                                 {
-                                    _ppiAuto = false; st.PpiSwitches++; _drmStreak = 0; _menuSinceUtc = DateTime.MinValue;
+                                    _ppiAuto = false; st.PpiSwitches++; _gate.ResetDrm(); _menuSinceUtc = DateTime.MinValue;
                                     PpiCapture.Park();
                                     L("video plane rc=-1 for " + (_menuFast ? "1.0" : "1.5") + " s while the sampler ran" + (_menuFast ? " (other app in front)" : "") + ": app menu, light off (Light in App Menus = off)");
                                     FadeOut(cfg, "app menu: strip faded out over " + cfg.MenuFadeMs + " ms");
@@ -757,10 +770,14 @@ namespace TizenAmbilight
                             st.CaptureFail++;
                             st.ConsecutiveFails++;
                             st.LastRetPath = "(in-memory video plane)";
-                            if (st.CaptureFail % 25 == 1) L("no video-plane frame: " + vr.Status);
+                            if (st.CaptureFail % 100 == 1) L("no video-plane frame: " + vr.Status);
                             MaybePost(cfg, captureDir, layout, smoothed, st);
                             MaybeBlackout(cfg, st);
+                            // No picture is normal in a menu, and the next film must light quickly: stay at 0.5 s
+                            // at most (a refused call costs ~0.1 ms). The long steps are for real errors.
                             int vSleepMs = BackoffSleep(st);
+                            if (VideoPlaneCapture.Ready && (vr.Rc == -1 || vr.Rc == -4))
+                                vSleepMs = Math.Min(vSleepMs, _gate.MaxWaitMs(DateTime.UtcNow));
                             BackoffAdvance(st);
                             Thread.Sleep(vSleepMs);
                             continue;
@@ -1189,9 +1206,10 @@ namespace TizenAmbilight
                     // ---- RATE CAP --------------------------------------------------------------
                     // Skip whole frames rather than shave work: the capture call dominates a frame,
                     // so capping the rate is what actually saves power on the TV.
-                    if (cfg.TargetFps > 0)
+                    // "Unlimited" (0) stops at 60: the sampler path has no capture call that slows the loop
+                    // down, and thousands of packets a second flood WLED and take a whole processor core.
                     {
-                        int targetMs = 1000 / cfg.TargetFps;
+                        int targetMs = 1000 / (cfg.TargetFps > 0 ? cfg.TargetFps : UnlimitedFps);
                         // A frozen picture (menu, pause, loading) needs even fewer updates. The
                         // content signature already says it is static, so back off further - the
                         // sleep is capped so a scene change is still noticed within ~200 ms.

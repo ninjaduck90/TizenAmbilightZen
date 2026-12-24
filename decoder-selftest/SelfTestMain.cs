@@ -942,6 +942,22 @@ namespace DecoderSelfTest
                     Check(m.ZoneTotal() == 60 && m.Format(leds) == "Auto (60)" && m.MaxOf(m.Find("mapOffset")) == 59,
                           "explicit edges set the zone total", m.ZoneTotal().ToString());
 
+                    var gw = m.Find("ppiGameSettleMs");
+                    Check(m.Stepped(gw, 0, 1) == 10 && m.Stepped(gw, 0, 5) == 10 && m.Stepped(gw, 10, 1) == 11 &&
+                          m.Stepped(gw, 10, -1) == 0 && m.Stepped(gw, 12, -5) == 0 && m.Stepped(gw, 60, 1) == 60 && m.Clamp(gw, 5) == 0,
+                          "Game Mode Measure Wait: 1-9 ms cannot be chosen (the service ignores them)", "");
+                    m.SetNumber(gw, 34); string gw34 = m.Format(gw); m.SetNumber(gw, 7);
+                    Check(gw34 == "34 ms" && m.Format(gw) == "Auto" && m.GetNumber(gw) == 0, "Game Mode Measure Wait: 34 is kept, 7 becomes Auto", gw34);
+                    string stalePage = null;
+                    foreach (var c in m.Categories)
+                        foreach (var it in c.Items)
+                        {
+                            string t = it.Help + " " + (it.ChoiceLabels == null ? "" : string.Join(" ", it.ChoiceLabels)) + " " + (it.Key == "_smoothInfo" ? it.Info(m) : "");
+                            foreach (string old in new[] { "Picture/", "under Picture", "in Picture", "rofile" })
+                                if (t.Contains(old)) stalePage = it.Key + ": " + old;
+                        }
+                    Check(stalePage == null, "help texts name no page that no longer exists", stalePage ?? "");
+
                     var again = new SettingsModel(data, Path.Combine(res, "config.json"));
                     Check(again.GetString(ip) == "10.0.0.20" && again.GetNumber(stale) == 3 && again.ZoneTotal() == 60 &&
                           !again.GetToggle(again.Find(SettingsModel.TestKey)),
@@ -975,10 +991,63 @@ namespace DecoderSelfTest
                     try { Directory.Delete(tmp, true); } catch { }
                 }
             }
+            // ---- when the strip may light: menu, film, previews, gaps ----
+            {
+                // GateRun: "rc:seconds" steps, asked every 0.1 s. Returns when the sampler was due and how long
+                // pictures were held dark in the LAST step (-1 = never).
+                double due, held;
+                GateRun("-1:10 -4:3", out due, out held);
+                Check(due >= 0.5 && due <= 0.7, "gate: film after a menu starts the sampler after about 0.5 s", due.ToString());
+                GateRun("-1:10 -4:0.3 -1:3", out due, out held);
+                Check(due < 0, "gate: a short rc=-4 in a menu does not start the sampler", due.ToString());
+                GateRun("-1:10 -4:0.3 -1:2 -4:0.3 -1:2 -4:0.3", out due, out held);
+                Check(due < 0, "gate: short rc=-4 with menus between do not add up", due.ToString());
+                GateRun("-4:0.2 -1:0.3 -4:0.2 -1:0.3 -4:0.2", out due, out held);
+                Check(due >= 0, "gate: a quick rc=-4 / rc=-1 mix still starts the sampler", due.ToString());
+                GateRun("-1:10 0:6", out due, out held);
+                Check(held > 3.8 && held < 4.2, "gate: a picture right after a menu is held 4 s", held.ToString());
+                GateRun("-1:10 0:20 -1:0.6 0:5", out due, out held);
+                Check(held < 0, "gate: a short gap in a running video is not held", held.ToString());
+                GateRun("-1:10 0:20 -1:2 0:6", out due, out held);
+                Check(held > 3.8, "gate: a menu after a video holds again", held.ToString());
+                GateRun("-1:10 0:2 -1:0.5 0:3", out due, out held);
+                Check(held > 2.8, "gate: previews with short gaps between them stay dark", held.ToString());
+                GateRun("-4:60 0:10", out due, out held);
+                Check(held < 0, "gate: a paused film stays lit", held.ToString());
+                GateRun("0:10", out due, out held);
+                Check(held < 0, "gate: a video already running at the start lights at once", held.ToString());
+                GateRun("-4:60 -1:0.7 0:3", out due, out held);
+                Check(held > 2.8, "gate: a preview just after a film ended is held", held.ToString());
+                var g = new PlaneGate(); var t0 = new DateTime(2026, 1, 1);
+                g.Note(-1, t0); Check(g.MaxWaitMs(t0) == 500, "gate: slow polling in a menu", "");
+                g.Note(-4, t0.AddSeconds(5)); Check(g.MaxWaitMs(t0.AddSeconds(5)) == 100, "gate: quick polling while rc=-4 is confirmed", "");
+                g.Note(-1, t0.AddSeconds(5.3)); Check(g.MaxWaitMs(t0.AddSeconds(5.3)) == 100, "gate: still quick after a short rc=-1 in between", "");
+                Check(g.MaxWaitMs(t0.AddSeconds(8)) == 500, "gate: back to slow polling without a sampler", "");
+            }
             Console.WriteLine("==================================================");
             Console.WriteLine("PASSED " + _pass + "   FAILED " + _fail);
             Console.WriteLine("==================================================");
             return _fail == 0 ? 0 : 1;
+        }
+
+        static void GateRun(string steps, out double due, out double held)
+        {
+            var g = new PlaneGate();
+            var t = new DateTime(2026, 1, 1);
+            due = held = -1;
+            foreach (string step in steps.Split(' '))
+            {
+                string[] p = step.Split(':');
+                int rc = int.Parse(p[0]);
+                int n = (int)Math.Round(double.Parse(p[1], System.Globalization.CultureInfo.InvariantCulture) * 10);
+                due = held = -1;
+                for (int i = 0; i < n; i++, t = t.AddSeconds(0.1))
+                {
+                    g.Note(rc, t);
+                    if (due < 0 && g.SamplerDue(t)) due = i / 10.0;
+                    if (g.HoldDark(t)) held = (i + 1) / 10.0;
+                }
+            }
         }
 
         static bool Throws(Action a)
