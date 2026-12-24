@@ -4,7 +4,7 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
-## [Unreleased] (planned as 1.3.0)
+## [1.3.0] - 2026-12-24
 
 Field-tested on a 2025 Samsung S90H with Netflix, Prime Video and a PS5. Background and measurements:
 [docs/findings-s90h.md](docs/findings-s90h.md).
