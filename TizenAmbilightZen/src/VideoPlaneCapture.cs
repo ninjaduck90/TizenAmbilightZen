@@ -692,7 +692,7 @@ namespace TizenAmbilight
             if (h - yBottom < MinBarPx) yBottom = h;
         }
 
-        static bool RowIsBar(byte[] y, int row, int w, int step, int thr)
+        public static bool RowIsBar(byte[] y, int row, int w, int step, int thr)
         {
             int baseIdx = row * w;
             if (baseIdx < 0 || baseIdx + w > y.Length) return false;

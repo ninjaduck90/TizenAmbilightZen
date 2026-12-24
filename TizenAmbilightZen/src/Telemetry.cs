@@ -124,6 +124,16 @@ namespace TizenAmbilight
             w["backend_active"] = st.BackendActive;
             w["ppi_auto_engaged"] = _ppiAuto;
             w["drm_streak"] = (long)_drmStreak;
+            w["last_plane_frame"] = _lastPlaneInfo;
+            w["ppi_engage_mode"] = PpiEngageMode;
+            w["foreground_app"] = ForegroundProbe.Cached(60);   // at most one fresh read a minute (it can take up to 0.8 s)
+            w["notready_engages"] = NotReadyEngages;
+            w["settle_auto"] = SettleAutoNote + "; auto_ms=" + PpiCapture.AutoSettleMs + " used_ms=" + PpiCapture.EffectiveSleepMs +
+                               " setting=" + (PpiCapture.SleepOverrideMs >= 0 ? PpiCapture.SleepOverrideMs + "ms" : "Auto") +
+                               (PpiCapture.GameMode ? " game_mode (setting " + (PpiCapture.GameManualMs > 0 ? PpiCapture.GameManualMs + "ms" : "Auto") + ": model value or 40, +1/+2 from the motion check, max " + PpiCapture.GameMaxMs + ")" : "");
+            w["plane_rc_history"] = PlaneRcHistory();
+            w["light_in_app_menus"] = cfg.PpiNotReadyFallback;
+            w["app_menu_detected"] = _rcLast == -1 ? "yes (rc=-1 since " + _rcSince.ToString("HH:mm:ss") + ")" : "no (rc=" + _rcLast + ")";
             w["ppi_switches"] = st.PpiSwitches;
             w["ppi_frames_total"] = st.PpiFrames;
             w["ppi_frames_window"] = st.PpiWindow;

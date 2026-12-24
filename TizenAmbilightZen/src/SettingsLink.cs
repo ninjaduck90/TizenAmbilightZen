@@ -48,9 +48,8 @@ namespace TizenAmbilight
             int n = Math.Max(4, cfg.ZoneCount);
             bool streaming = mode == 2 || mode == 4;
             double t = (DateTime.UtcNow - _testT0).TotalSeconds;
-            // streaming: the sampler only has a new measurement about every 0.5 s, but the service
-            // renders at ~25 fps in between (rolling mode) - so hold the picture, keep the glide running
-            if (streaming) t = Math.Floor(t / 0.5) * 0.5;
+            // streaming: the picture runs continuously, and SimulateSampler below measures it the way the
+            // hardware sampler does (a few points, two at a time, one batch per settle time)
             var raw = new ZoneColors(n);
 
             if (mode == 6)
@@ -94,6 +93,8 @@ namespace TizenAmbilight
                 }
             }
 
+            if (streaming) raw = SimulateSampler(raw, cfg);
+
             if (_testOut == null || _testOut.Count != n) { _testOut = new ZoneColors(n); _testOut.CopyFrom(raw); }
 
             int waitMs;
@@ -121,6 +122,75 @@ namespace TizenAmbilight
             if (err == null) { st.SendOk++; st.LastSendErr = null; }
             else { st.SendFail++; st.LastSendErr = err; }
             return waitMs;
+        }
+
+        // ---- sampler simulation for the streaming test patterns ----
+        // The real streaming path (PpiCapture.Step / Snapshot) measures pz points spread evenly round the
+        // ring, Slots (2) at a time, one batch per settle time (20 ms reported, about 100 readings a
+        // second), round-robin, and interpolates linearly round the ring between the measured points.
+        // An earlier test held the whole picture for 0.5 s instead, which looked far choppier than a
+        // real stream: with 12 points each point is re-measured about every 120 ms.
+        static int[] _simVal;
+        static int _simPz = -1, _simN = -1, _simCur;
+        static double _simAccMs;
+        static DateTime _simLast;
+        static ZoneColors _simOut;
+
+        static int SimZone(int m, int pz, int n)
+        {
+            int z = (int)Math.Round(m * (double)n / pz);
+            return z >= n ? n - 1 : z;
+        }
+
+        static ZoneColors SimulateSampler(ZoneColors pic, Config cfg)
+        {
+            int n = pic.Count;
+            int pz = Math.Max(4, Math.Min(n, cfg.PpiZones));
+            DateTime now = DateTime.UtcNow;
+            if (_simVal == null || _simPz != pz || _simN != n)
+            {
+                _simPz = pz; _simN = n; _simCur = 0; _simAccMs = 0; _simLast = now;
+                _simVal = new int[pz * 3];
+                _simOut = new ZoneColors(n);
+                for (int m = 0; m < pz; m++)
+                {
+                    int z = SimZone(m, pz, n);
+                    _simVal[m * 3] = pic.R[z]; _simVal[m * 3 + 1] = pic.G[z]; _simVal[m * 3 + 2] = pic.B[z];
+                }
+            }
+            double settle = PpiCapture.EffectiveSleepMs > 0 ? PpiCapture.EffectiveSleepMs : 20.0;
+            int slots = PpiCapture.Slots > 0 ? Math.Min(PpiCapture.Slots, pz) : 2;
+            double el = (now - _simLast).TotalMilliseconds;
+            _simLast = now;
+            if (el < 0 || el > 500) el = 500;
+            _simAccMs += el;
+            int batches = (int)(_simAccMs / settle);
+            _simAccMs -= batches * settle;
+            for (int b = 0; b < batches; b++)
+                for (int j = 0; j < slots; j++)
+                {
+                    int m = _simCur;
+                    int z = SimZone(m, pz, n);
+                    _simVal[m * 3] = pic.R[z]; _simVal[m * 3 + 1] = pic.G[z]; _simVal[m * 3 + 2] = pic.B[z];
+                    _simCur = (m + 1) % pz;
+                }
+            // linear interpolation round the ring between neighbouring measured points (as Snapshot does)
+            for (int m = 0; m < pz; m++)
+            {
+                int m2 = (m + 1) % pz;
+                int a = SimZone(m, pz, n), b = SimZone(m2, pz, n);
+                if (m2 == 0) b += n;
+                int span = Math.Max(1, b - a);
+                for (int z = a; z < b; z++)
+                {
+                    double f = (double)(z - a) / span;
+                    int zi = z % n;
+                    _simOut.R[zi] = (byte)(_simVal[m * 3] + (_simVal[m2 * 3] - _simVal[m * 3]) * f + 0.5);
+                    _simOut.G[zi] = (byte)(_simVal[m * 3 + 1] + (_simVal[m2 * 3 + 1] - _simVal[m * 3 + 1]) * f + 0.5);
+                    _simOut.B[zi] = (byte)(_simVal[m * 3 + 2] + (_simVal[m2 * 3 + 2] - _simVal[m * 3 + 2]) * f + 0.5);
+                }
+            }
+            return _simOut;
         }
 
         static byte Noisy(byte v)
@@ -179,6 +249,7 @@ namespace TizenAmbilight
                 { "zones", (long)cfg.ZoneCount },
                 { "leds", (long)cfg.LedCount },
                 { "paused", _capturePaused },
+                { "settle_auto", SettleUiText() },
             };
             try { UserSettings.Write(StatusPath, d); _statusErrLogged = false; }
             catch (Exception e)

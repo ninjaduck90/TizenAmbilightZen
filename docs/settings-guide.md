@@ -6,64 +6,87 @@ updates and apply to the LED strip within about a second. The key in `code` is t
 
 **Two capture paths.** Most of the settings belong to one of two ways the app sees the picture:
 
-* **Picture path** (YouTube, Jellyfin, games, live TV, HDMI): the whole video picture, about 25 times
-  a second.
-* **Streaming path** (Netflix, Disney+, Prime Video and other DRM apps): the TV hides the picture, so
-  the app reads the TV's built-in colour sampler, a few spots round the screen that update slowly.
+* **Picture path** (YouTube, Jellyfin, live TV, HDMI outside Game Mode): the whole video picture,
+  about 25 times a second.
+* **Sampler path** (Netflix, Disney+, Prime Video and other protected apps, and on some TVs, such as the
+  S90H, consoles in **Game Mode**): the TV hides the picture, so the app reads the TV's built-in colour
+  sampler, a few small spots round the screen that update much more slowly.
 
-Which settings belong to which path:
+## Pages
 
-| Applies to | Settings |
+| Page | What is on it |
 |---|---|
-| **Picture path only** (HDMI, PS5) | Video Preset, Response Speed, Still Picture Calm, Scene Cut Threshold, Colour Style, Colour, Colour Blend, HDR Picture, Ignore Black Bars |
-| **Streaming path only** (DRM apps) | everything on the *Streaming* page, incl. Streaming Colour and Streaming Colour Blend, and *Support → Sampler Points* |
-| **Both paths** | Edge Depth, Auto Brightness, Gamma, Black Level, White Balance, Yellow Correction, Update Rate, LED Strip and Layout |
+| **Ambilight** | on/off, status, picture source, Restart Service |
+| **LED Strip** | WLED address, LED count, LEDs per edge, start position, direction, Edge Colour Test |
+| **Colours** | Colour Style, Yellow Correction, White Balance; advanced: brightness curve, Colour, Colour Blend, Black Level for both paths |
+| **HDMI / PS5** | Style, Colour Areas, Edge Depth, black bars, HDR, Dim Paused Picture; advanced: the single motion values |
+| **Streaming** | Style, Colour Areas, Light in App Menus, Detect Black Bars, Dark Detail, Measure Wait and its test; advanced: Focus on Motion, Sampler Points and the single motion values |
+| **Tests** | moving test patterns on the strip |
+| **More** | import from the original app, reset, version |
 
-The picture path always uses one zone per LED, so **Sampler Points** has no effect on it.
+Each page with details has **Show Advanced Settings**. A **Style** other than *Custom* sets the
+motion values for you; those rows are then greyed out. All keys are unchanged from 1.2.x, so stored
+values keep working after an update. The old *Profiles* page is gone; values a profile once wrote
+stay as they are.
 
-## How the pieces fit together
+## HDMI / PS5 page
 
-| Layer | What it sets | Where |
-|---|---|---|
-| **Profiles** | everything at once (streaming, picture and colour) | *Profiles* page |
-| **Streaming Preset** | smoothing of the streaming path | *Streaming* page |
-| **Video Preset** | smoothing of the picture path | *Picture* page |
-| **Colour Style** | how colourful and separated the LEDs look | *Picture* page |
-| **Colour correction** | white balance and yellow correction of your strip | *Picture* page |
+**Style** (`videoPreset`) on the picture path:
 
-A **preset** overrides the single values it controls; those rows are greyed out while it is active.
-Choose **Custom** to set them by hand. A **profile** is a one-shot loader: it writes a complete set of
-values (and sets the presets to Custom), after which you can fine-tune anything.
+| Style | Response Speed | Scene change speed | Scene Cut Threshold | Still Picture Calm |
+|---|---|---|---|---|
+| Calm | 0.12 | 0.25 | 70 | 5 |
+| Balanced | 0.18 | 0.35 | 55 | 4 |
+| Lively | 0.30 | 0.50 | 40 | 3 |
+| Responsive | 0.45 | 0.65 | 30 | 2 |
+| Custom (default) | Response Speed (`alpha`), Scene Cut Threshold (`videoCut`), Still Picture Calm (`videoCalm`) |
 
-## Profiles
+**Game Mode.** On TVs that hide the picture in Game Mode (seen on the S90H with a PS5, with or without
+HDCP), the console runs on the sampler path. The app detects this from a flag the TV sets on every
+reading, and then:
 
-| Profile | Character | Streaming points | Streaming smoothing | Colour blend (Picture / Streaming) | Colour (Picture / Streaming) |
-|---|---|---|---|---|---|
-| Original (unchanged) | behaves like the unmodified app: original smoothing, no glitch filter, no still-picture calm, flash on cuts | 24 | 0.25 | 0.50 / 0.50 | natural / 1.00 |
-| Calm | very calm, soft colours | 12 | 0.07 | 0.50 / 0.60 | 1.10 / 1.10 |
-| Balanced | calm with stronger colours | 16 | 0.09 | 0.35 / 0.50 | 1.30 / 1.30 |
-| Lively, calmed | reacts like Lively but without jitter | 16 | 0.12 | 0.35 / 0.45 | 1.40 / 1.40 |
-| Lively | fast and detailed | 20 | 0.12 | 0.20 / 0.35 | 1.40 / 1.40 |
-| Vivid | very strong, separate colours, calm movement | 20 | 0.12 | 0.15 / 0.30 | 1.70 / 1.60 |
-| Maximal | as fast and colourful as possible, short effects too, no glitch filter | 24 | 0.16 | 0.10 / 0.25 | 1.70 / 1.60 |
+* uses the HDMI / PS5 **Style** with the sampler's motion values (the same four styles as Streaming;
+  *Custom* uses the streaming values);
+* measures 10 points with Focus on Motion always on;
+* waits per reading as set by **Game Mode Measure Wait** (below): the TV needs about twice as long
+  as for films;
+* holds a single point that jumps alone and measures it again in the next batch, so one-reading flashes
+  never reach the strip;
+* forgets black bars from the previous source.
 
-Streaming gets more blend than the picture path because it has only 12-24 measuring points instead
-of one zone per LED.
+Limits: the strip is built from a few small spots, not the whole edge, so it is slower than HDMI
+outside Game Mode and can miss small details. The console's own menus cannot be told apart from a game.
 
-Fewer streaming points means each point is measured more often (faster, but coarser).
+**Colour Areas** (`colourAreas`): *Detailed* gives every area its own colour. *Grouped* lights
+neighbouring areas with similar colours as one block. *Dominant* cuts the strip into blocks of about five
+areas, each showing its strongest colour. In Game Mode on the sampler, Dominant works like Grouped.
 
-## Streaming page (DRM apps)
+**Edge Depth** (`bandFrac`, 3-30 %, default 8 %): how far into the picture each LED measures. 8 %
+follows the very edge; 12-15 % averages more of the picture. On the sampler path it moves the spots
+further in.
 
-**Streaming Preset** (`ppiPreset`):
+**Game Mode Measure Wait** (`ppiGameSettleMs`, 0-60 ms, 0 = *Auto*): how long the sampler waits per
+reading in Game Mode. *Auto* uses the value measured for your TV model (S90H: 34 ms with no early
+reads, measured with a 60 Hz test video and in a 120 Hz PS5 game, about 57 readings a second) and the
+safe 40 ms on every other TV (about 49 a second), and adds 1-2 ms if early reads show up while you play.
+Other TVs may need other values. Too low gives flicker or wrong colours: then set it higher. Background:
+[findings](findings-s90h.md#measure-wait-game-mode).
 
-| Preset | Smoothness | Scene Cut Threshold | Scene Change Speed | Still Picture Calm | Glitch filter |
+Other settings: **Ignore Black Bars** (`bars`), **HDR Picture** (`hdr`), **Dim Paused Picture**
+(`staleMs`), **Update Rate** (`targetFps`).
+
+## Streaming page (protected apps)
+
+**Style** (`ppiPreset`):
+
+| Style | Smoothness | Scene Cut Threshold | Scene Change Speed | Still Picture Calm | Glitch filter |
 |---|---|---|---|---|---|
 | Calm | 0.07 | 70 | 0.15 | 6 | on |
 | Balanced (default) | 0.09 | 55 | 0.22 | 5 | on |
 | Lively | 0.12 | 45 | 0.30 | 3 | on |
 | Responsive | 0.16 | 35 | 0.45 | 2 | off |
 
-All presets turn the scene-cut flash off. With **Custom**:
+All styles turn the scene-cut flash off. With **Custom**:
 
 * **Streaming Smoothness** (`ppiAlpha`, 0.02-1): how quickly the LEDs follow small changes. Lower is
   calmer; 0.12 glides over about a third of a second.
@@ -79,25 +102,38 @@ All presets turn the scene-cut flash off. With **Custom**:
 Every zone glides on its own and in floating point (`ppiGlide`), so a change along one edge does not
 move the whole strip and slow fades do not step.
 
-Streaming colour (not part of the Streaming Preset, and not touched by Colour Style):
+Streaming measurement (not part of the Style):
+
+* **Colour Areas** (`ppiColourAreas`): *Detailed* or *Grouped* (see the HDMI / PS5 page).
+* **Light in App Menus** (`ppiNotReadyFallback`, default off): off, the light fades out about 1.5 s
+  after you leave a film for the app's menu (browse pages, previews); films and paused films keep their
+  light. On, menus stay lit.
+* **Detect Black Bars** (`ppiBars`, default on): finds fixed bars of wide films and moves the spots
+  onto the picture. A bar must be near-black (HDR bars read 0-13 of 1023) and confirmed several times.
+  Bars are forgotten when another app takes over.
+* **Dark Detail** (`ppiDarkDetail`, default off): in dark areas each point also measures two spots
+  beside it and shows the average, so faint lights glow steadily. Dark areas react about half a second
+  slower. Also applies in Game Mode on the sampler.
+* **Measure Wait** (`ppiSettleMs`, 0 = *Auto*): how long the sampler waits before reading a spot. Auto
+  starts at the TV's own value (usually 20 ms). On a paused picture it tests how short this TV can go
+  and uses that. A suspicious reading is read again at the full wait, and early ones are dropped. Later
+  checks add 1 ms on early reads, 2 ms when in doubt, and never lower it. *Test Measure Wait* runs the
+  test on a black and white test picture (about 15 s); it only sets the streaming value and does not run
+  while the TV reports Game Mode. Game Mode has its own *Game Mode Measure Wait* on the HDMI / PS5 page. Background and measurements: [findings](findings-s90h.md).
+* **Focus on Motion** (`ppiFocusMotion`, advanced, default off): one of the TV's two slots goes to the
+  spot that changes most, so moving edges are re-measured several times as often. Calm spots are read
+  half as often.
+* **Sampler Points** (`ppiZones`, advanced): spots round the screen. Fewer means each is measured more
+  often, but the result is coarser. Streaming only: Game Mode (PS5) always uses its own fixed 10 points.
+
+Streaming colour (on the *Colours* page under advanced; not part of the Style or the Colour Style):
 
 * **Streaming Colour** (`ppiSaturation`, 0-2, default 1.00): colour intensity of the measured points.
   Up to about 1.40 for a more vivid look. Before 1.2.2 streaming had no colour setting at all.
 * **Streaming Colour Blend** (`ppiSpatial`, 0-1, default 0.50): mixes neighbouring points into one
   soft halo. With 12-16 Sampler Points, 0.50-0.60 hides the steps between them.
 
-## Picture page
-
-Everything here except Auto Brightness, Gamma, Black Level, colour correction and Update Rate applies to the picture path (HDMI, PS5) only.
-
-**Video Preset** (`videoPreset`) for the picture path:
-
-| Preset | Response Speed | Scene change speed | Scene Cut Threshold | Still Picture Calm | Flash |
-|---|---|---|---|---|---|
-| Film | 0.12 | 0.25 | 70 | 5 | off |
-| Standard | 0.18 | 0.35 | 55 | 4 | off |
-| Gaming | 0.30 | 0.50 | 40 | 3 | unchanged |
-| Custom (default) | Response Speed (`alpha`), Scene Cut Threshold (`videoCut`) and Still Picture Calm (`videoCalm`) below |
+## Colours page
 
 **Colour Style** (`colourPreset`):
 
@@ -120,17 +156,10 @@ Everything here except Auto Brightness, Gamma, Black Level, colour correction an
 * **Yellow Correction** (`yellowFix`, 0-0.70): takes green back in yellow and orange only, leaving pure
   green, red, blue and white alone. Typical 0.20-0.40.
 
-Tune both with the *White / Yellow / Orange* test pattern on the Smoothing Test page. On the author's
+Tune both with the *White / Yellow / Orange* test pattern on the Tests page. On the author's
 68-LED COB strip `whiteG 0.90` and `yellowFix 0.30` give a clean yellow.
 
-**Edge Depth** (`bandFrac`, 3-30 %, default 8 %): how far into the picture each LED measures. 8 % follows
-the very edge; 12-15 % averages more of the picture, so a thin dark frame or a dark border matters less.
-Applies to both paths and takes effect at once.
-
-Other picture settings: **HDR Picture** (`hdr`), **Dim Paused Picture** (`staleMs`), **Ignore Black
-Bars** (`bars`), **Update Rate** (`targetFps`).
-
-## Smoothing Test page
+## Tests page
 
 Test patterns on the strip that keep running on every page until set to **Off**, so you can change
 values and watch the effect:
@@ -138,11 +167,16 @@ values and watch the effect:
 * **Chaser** (Picture/PS5 or Streaming timing): a dot circles the TV; good smoothing pulls a soft tail.
 * **Colour Change + Noise**: a new colour every 3 s with noise in between; the light should stay calm.
 * **Chaser, unsmoothed**: the raw pattern for comparison.
+
+The *Streaming* variants measure the moving pattern the way the TV's sampler does: your Sampler Points
+spread round the ring, two at a time, one pair per settle time (about 100 readings a second), with
+linear interpolation between neighbouring points. With 12 points each point is re-measured about
+every 120 ms.
 * **White / Yellow / Orange**: for white balance and yellow correction.
 * **All Main Colours**: red, orange, yellow, green, cyan, blue, magenta and white, 2 s each, to check
   that the colour correction leaves the other colours alone.
 
-## LED Strip and LED Layout pages
+## LED Strip page
 
 WLED IP address, port and LED count; LEDs per edge, **Start Position** and **Direction**. The **Edge
 Colour Test** lights the top red, right green, bottom blue and left yellow to check the layout.
@@ -150,7 +184,7 @@ Colour Test** lights the top red, right green, bottom blue and left yellow to ch
 ## Setup assistant and import
 
 On the first start without a WLED address the Settings app walks through IP, LED count, LEDs per edge,
-start, direction and Streaming Preset, then turns on the Edge Colour Test. If the original
+start, direction and streaming Style, then turns on the Edge Colour Test. If the original
 TizenAmbilight is still installed and signed with the same certificate, it offers to import its
-settings instead (also under *Support → Import from TizenAmbilight*). *Support → Reset Settings*
+settings instead (also under *More → Import from TizenAmbilight*). *More → Reset Settings*
 returns to the installed defaults.

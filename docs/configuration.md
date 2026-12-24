@@ -168,8 +168,16 @@ zone count.
 | `powerStateUrl` | `http://127.0.0.1:8001/api/v2/` | the TV's own power-state API |
 | `captureBackend` | `video_plane` | `video_plane`, `file` (legacy screenshot path) or `ppi` (force the DRM-fallback sampler; normally it engages by itself, see [DRM fallback](how-it-works.md#drm-fallback)) |
 | **DRM fallback** (only used while the plane is DRM-withheld, or with `captureBackend` `ppi`) | | |
+| `ppiPreset` / `videoPreset` | `2` / `0` | *Style* for streaming and for HDMI / PS5: 1 Calm, 2 Balanced, 3 Lively, 4 Responsive, 0 Custom (the single values). `videoPreset` also drives the sampler in Game Mode. |
 | `ppiZones` | `24` | spots measured round the screen edge, 4-73. More = finer picture, slower per-spot refresh (24 is about 4-5 Hz, 8 is about 12-15 Hz on the reference TV). Also in the Apps2Samsung form as an optional field. |
-| `ppiSettleMs` | `-1` | wait between arming a measure slot and reading it. `-1` = the settle time your TV reports. A lower value raises the rate only if reads stay fresh; check with `pfresh`. |
+| `ppiSettleMs` | `-1` | wait between arming a measure slot and reading it. `-1` (or `0` from the Settings app) = **Auto**: starts at the settle time your TV reports and only goes shorter after an on-TV test on a still picture passes; later checks add 1 ms on early reads, 2 ms when in doubt, and never lower it again. A fixed number turns Auto off. Not used in Game Mode (see `ppiGameSettleMs`). Background: [findings](findings-s90h.md#measure-wait-streaming). |
+| `ppiFocusMotion` | `0` | one of the two measure slots follows the spot that changes most (always on in Game Mode) |
+| `ppiDarkDetail` | `0` | in dark areas each point also measures two spots beside it and shows the average |
+| `ppiBars` | `1` | black-bar detection on the sampler path (bars are reset when another app takes over or Game Mode starts) |
+| `ppiColourAreas` / `colourAreas` | `0` / `0` | *Colour Areas* for streaming (0 Detailed, 1 Grouped) and for HDMI / PS5 (0 Detailed, 1 Grouped, 2 Dominant; Dominant acts as Grouped on the sampler) |
+| `ppiNotReadyFallback` | `0` | *Light in App Menus*. `0`: the strip goes dark after 1.5 s of `rc=-1` (app menus such as Netflix browse pages) while the sampler runs. `1`: long `rc=-1` right after video frames engages the sampler, so menus stay lit. |
+| `ppiGameSettleMs` | `0` | Game Mode wait (TV reports low input lag on every reading), 10-60 ms. `0` = **Auto**: the value measured for the model (S90H: 34 ms), else a safe 40 ms; a motion check adds 1-2 ms on early reads while playing. See [findings](findings-s90h.md#measure-wait-game-mode). |
+| `menuFadeMs` | `500` | fade-out when a film ends in an app menu (*Light in App Menus* off), 0-1000 ms. `0` = straight off. |
 | `requestWidth` / `requestHeight` / `compressType` / `jpegQuality` | `640` / `360` / `0` / `90` | legacy file backend only |
 
 `alpha` is applied **per frame**, not per unit of time, so its effective smoothing changes with the

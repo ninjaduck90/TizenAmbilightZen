@@ -273,6 +273,7 @@ namespace TizenAmbilight.Settings
             for (int i = 0; i < _catLabels.Count; i++)
                 _catLabels[i].TextColor = Theme.Hex(i == _cat && !_inItems ? Theme.TextOnFocus : Theme.TextPrimary);
             var page = _pages[_cat];
+            LayoutRows(page);
             for (int i = 0; i < page.Rows.Count; i++)
                 page.Rows[i].Update(_model, _inItems && i == _itemIndex[_cat]);
             if (_model.SaveError != null)
@@ -296,12 +297,34 @@ namespace TizenAmbilight.Settings
             }
         }
 
+        /// <summary>Stack the visible rows; advanced rows are hidden until "Show Advanced Settings" is on.</summary>
+        void LayoutRows(Page page)
+        {
+            float y = 0;
+            foreach (var r in page.Rows)
+            {
+                if (_model.IsVisible(r.Item)) { r.View.Show(); r.View.PositionY = Theme.S(y); r.Y = y; y += Row.Height; }
+                else r.View.Hide();
+            }
+        }
+
+        /// <summary>Next visible row from i in direction dir (+1/-1); stays put at the ends.</summary>
+        int NextVisible(int i, int dir)
+        {
+            var rows = _pages[_cat].Rows;
+            for (int j = i + dir; j >= 0 && j < rows.Count; j += dir)
+                if (_model.IsVisible(rows[j].Item)) return j;
+            return i;
+        }
+
         void FocusItem(int i)
         {
             var page = _pages[_cat];
             i = Math.Max(0, Math.Min(page.Rows.Count - 1, i));
+            if (!_model.IsVisible(page.Rows[i].Item)) i = NextVisible(i, -1);
             _itemIndex[_cat] = i;
-            float top = i * Row.Height, bottom = top + Row.Height;
+            LayoutRows(page);
+            float top = page.Rows[i].Y, bottom = top + Row.Height;
             if (top < page.Scroll) page.Scroll = top;
             else if (bottom > page.Scroll + ListH) page.Scroll = bottom - ListH;
             Theme.Move(page.Content, -page.Scroll);
@@ -333,8 +356,8 @@ namespace TizenAmbilight.Settings
             }
             switch (k)
             {
-                case KeyNames.Up: FocusItem(_itemIndex[_cat] - 1); break;
-                case KeyNames.Down: FocusItem(_itemIndex[_cat] + 1); break;
+                case KeyNames.Up: FocusItem(NextVisible(_itemIndex[_cat], -1)); break;
+                case KeyNames.Down: FocusItem(NextVisible(_itemIndex[_cat], 1)); break;
                 case KeyNames.Left:
                 case KeyNames.Back: _inItems = false; Refresh(); break;
                 case KeyNames.Ok: Activate(_pages[_cat].Rows[_itemIndex[_cat]].Item); break;
@@ -378,6 +401,12 @@ namespace TizenAmbilight.Settings
                             Open(new ConfirmPopup("Import from TizenAmbilight",
                                 "No settings of the original app were found. It must still be installed and signed " +
                                 "with the same certificate as TizenAmbilightZen.", "OK", () => { }));
+                        break;
+                    }
+                    if (it.Key == "_settleRetest")
+                    {
+                        Open(new SettleTestPopup());
+                        Heartbeat();
                         break;
                     }
                     if (it.Key == "_restart")
@@ -433,6 +462,8 @@ namespace TizenAmbilight.Settings
             string status = Path.Combine(_dataDir, UserSettings.StatusFileName);
             _model.StatusFresh = UserSettings.IsFresh(status, DateTime.UtcNow, UserSettings.HeartbeatFreshMs);
             if (_model.StatusFresh) _model.Status = UserSettings.Read(status);
+            var stp = _popup as SettleTestPopup;
+            if (stp != null) stp.Update(_model.StatusFresh ? _model.SettleText() : "Waiting for the Ambilight service...");
             _model.ServiceError = _model.StatusFresh ? null : ReadServiceError();
             Refresh();
         }
@@ -464,6 +495,7 @@ namespace TizenAmbilight.Settings
             // (or the app closes), so values can be changed in Picture/Streaming while it runs.
             if (SmoothTestRunning())
                 beat = UserSettings.HeartbeatSmooth + _model.GetString(_model.Find(SettingsModel.SmoothTestKey));
+            if (_popup is SettleTestPopup) beat = UserSettings.HeartbeatSettle;   // the test picture is showing
             try
             {
                 UserSettings.WriteText(Path.Combine(_dataDir, UserSettings.HeartbeatFileName), beat);

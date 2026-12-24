@@ -206,9 +206,15 @@ ppi_ve_set_rgb_measure_position    -> point a slot at (x, y)
 ppi_ve_get_rgb_measure_pixel       -> mean R, G, B of that block
 ```
 
+Field results from a 2025 S90H (return codes per source, Game Mode, measured settle times, what did not
+work) are in **[findings-s90h.md](findings-s90h.md)**.
+
 ### When it engages
 
-* After **3 consecutive `rc=-4`** from the plane. `rc=-1` ("not ready") neither counts nor resets the
+* After **3 consecutive `rc=-4`** from the plane. On the S90H this includes consoles in Game Mode
+  (with or without HDCP); the app then uses its Game Mode handling.
+* With `ppiNotReadyFallback: 1`, also after a long `rc=-1` right after video frames (app menus on the
+  S90H). With the default `0`, a long `rc=-1` while sampling turns the strip dark instead. `rc=-1` ("not ready") neither counts nor resets the
   streak, so the normal post-start burst cannot trigger it.
 * Or independently with `captureBackend: "ppi"` or the control token `backend=2`
   (`backend=0` returns to the plane). Forced sampling does not probe the plane for hand-back.
@@ -272,8 +278,9 @@ picture rectangle. `ppibars=0` turns this off.
 
 * **Colour accuracy against the plane is unmeasured.** Values are 10-bit shifted to 8-bit with no HDR
   decode. The strip follows the picture's colours, but it is not the same pipeline as the plane's.
-* **Hand-back to the plane** after protected playback really ends has not been observed (only the
-  intermittent static-scene `rc=0` flip described above).
+* **Hand-back to the plane** on the S84F after protected playback really ends has not been observed
+  (only the intermittent static-scene `rc=0` flip described above). On the S90H a paused film answers
+  `rc=0` and hands back; see [findings](findings-s90h.md).
 * Protected-playback behaviour on other TVs is unknown. The S95B's sampler was separately verified
   with non-protected native video, not with protected streaming. Slot count and settle time come from
   the selected family's condition response, not constants measured on the S84F.

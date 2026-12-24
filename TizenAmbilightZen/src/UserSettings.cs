@@ -45,6 +45,8 @@ namespace TizenAmbilight
         public const string RestartFileName = "restart-request";
         public const string HeartbeatOpen = "open";
         public const string HeartbeatTest = "test";
+        /// <summary>The settings app shows its own black/white test picture: run the Measure Wait test on it.</summary>
+        public const string HeartbeatSettle = "settletest";
         public const string HeartbeatSmooth = "smooth:";   // + pattern number, see Ambilight.SendSmoothTest
 
         /// <summary>The settings app rewrites the heartbeat every 2 s; allow for a slow tick.</summary>

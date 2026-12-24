@@ -75,6 +75,7 @@ namespace TizenAmbilight.Settings
         public const float Height = 112, Width = 1160;
         public readonly SettingItem Item;
         public readonly View View;
+        public float Y;          // current top within the page (rows move when advanced ones show or hide)
         readonly View _bg;
         readonly TextLabel _title, _value;
         readonly View _track, _knob;
@@ -83,6 +84,7 @@ namespace TizenAmbilight.Settings
         public Row(SettingItem item, float y)
         {
             Item = item;
+            Y = y;
             View = new View { Position = new Position(0, Theme.S(y)), Size = new Size(Theme.S(Width), Theme.S(Height)) };
             _bg = Theme.Box(0, 4, Width, Height - 8, Theme.Focus, 14);
             _bg.Hide();
@@ -400,6 +402,32 @@ namespace TizenAmbilight.Settings
             }
             return true;
         }
+    }
+
+    /// <summary>Full-screen black (left) / white (right) test picture for the Measure Wait test. The
+    /// service measures the middle of each half; the text stays at the top, away from those points.</summary>
+    sealed class SettleTestPopup : Popup
+    {
+        readonly TextLabel _msg;
+
+        public SettleTestPopup() : base("")
+        {
+            Panel.Hide();
+            Root.BackgroundColor = Theme.Hex(0x000000);
+            Root.Add(Theme.Box(960, 0, 960, 1080, 0xFFFFFF, 0));
+            var band = Theme.Box(360, 40, 1200, 170, 0x3A3C42, 20);
+            band.Add(Theme.Label("Measure Wait Test", 34, Theme.TextPrimary, 40, 16, 1120, 50, HorizontalAlignment.Center));
+            _msg = Theme.Label("Starting...", 26, Theme.TextSecondary, 40, 70, 1120, 90, HorizontalAlignment.Center);
+            _msg.MultiLine = true;
+            _msg.Ellipsis = false;
+            band.Add(_msg);
+            Root.Add(band);
+            Root.Add(Theme.Label("Back closes the test", 24, 0x777777, 1160, 1000, 700, 50, HorizontalAlignment.Center));
+        }
+
+        public void Update(string text) { _msg.Text = text ?? ""; }
+
+        public override bool Key(string key) { return key != KeyNames.Back && key != KeyNames.Ok; }
     }
 
     /// <summary>Confirmation dialog with two buttons, the destructive one first as on the TV.</summary>

@@ -20,6 +20,17 @@ namespace TizenAmbilight
 
         static bool _ppiAuto;
         static int _drmStreak;
+        // Some TVs (seen on a 2025 S90H) answer protected playback with rc=-1 ("not ready") instead of rc=-4.
+        // config ppiNotReadyFallback: treat a long rc=-1 run as protected video, but ONLY when it started right
+        // after real video frames (video -> -1 with no gap). A menu or a TV start with no video never had
+        // frames just before, so it never switches.
+        static DateTime _lastPlaneFrameUtc = DateTime.MinValue;
+        static DateTime _notReadySinceUtc = DateTime.MinValue;
+        static bool _notReadyAfterVideo;
+        static DateTime _menuSinceUtc = DateTime.MinValue;
+        static bool _menuFast; static string _fgAtEngage;   // rc=-1 while the sampler runs (Light in App Menus off)
+        const double NotReadyEnterSec = 3.0, NotReadyGapSec = 2.0;
+        public static long NotReadyEngages;
         static ZoneColors _ppiRaw;
         static DateTime _ppiInitTryUtc = DateTime.MinValue;
         static DateTime _lastPpiFrameUtc = DateTime.MinValue;
@@ -84,55 +95,74 @@ namespace TizenAmbilight
             }
         }
 
-        // ---- glide (streaming and full picture) ----
-        // Per zone and in floating point. Per zone, so a local event (a streak along one edge) glides in
-        // quickly while the rest of the strip stays calm. Floating point, because a byte EMA with a small
-        // alpha stops short of the target and then creeps there in visible steps. The deadband holds a
-        // zone's target while the new value stays within it, so noise on a still picture never shows.
-        sealed class Glide
-        {
-            double[] _r, _g, _b; byte[] _tr, _tg, _tb;
-            DateTime _last = DateTime.MinValue;
-
-            public void Update(ZoneColors raw, ZoneColors outz, double slowA, double fastA, double cut, int deadband)
-            {
-                int n = raw.Count;
-                DateTime now = DateTime.UtcNow;
-                if (_r == null || _r.Length != n || (now - _last).TotalSeconds > 0.5)
-                {
-                    _r = new double[n]; _g = new double[n]; _b = new double[n];
-                    _tr = new byte[n]; _tg = new byte[n]; _tb = new byte[n];
-                    for (int i = 0; i < n; i++)
-                    {
-                        _r[i] = outz.R[i]; _g[i] = outz.G[i]; _b[i] = outz.B[i];
-                        _tr[i] = raw.R[i]; _tg[i] = raw.G[i]; _tb[i] = raw.B[i];
-                    }
-                }
-                _last = now;
-                for (int i = 0; i < n; i++)
-                {
-                    if (deadband <= 0 || Math.Abs(raw.R[i] - _tr[i]) > deadband || Math.Abs(raw.G[i] - _tg[i]) > deadband ||
-                        Math.Abs(raw.B[i] - _tb[i]) > deadband)
-                    { _tr[i] = raw.R[i]; _tg[i] = raw.G[i]; _tb[i] = raw.B[i]; }
-                    double dr = _tr[i] - _r[i], dg = _tg[i] - _g[i], db = _tb[i] - _b[i];
-                    double d = Math.Max(Math.Abs(dr), Math.Max(Math.Abs(dg), Math.Abs(db)));
-                    double a = d > cut ? fastA : slowA;
-                    _r[i] += a * dr; _g[i] += a * dg; _b[i] += a * db;
-                    outz.R[i] = ToByte(_r[i]); outz.G[i] = ToByte(_g[i]); outz.B[i] = ToByte(_b[i]);
-                }
-            }
-        }
-
+        static readonly ColourAreas _colourAreas = new ColourAreas();
         static readonly Glide _ppiGlide = new Glide(), _planeGlide = new Glide();
 
-        static void PpiSmooth(ZoneColors raw, ZoneColors outz, double slowA, double fastA, double cut)
+        static void PpiSmooth(ZoneColors raw, ZoneColors outz, double slowA, double fastA, double cut, double topA, int confirmN = 2)
         {
-            _ppiGlide.Update(raw, outz, slowA, fastA, cut, 0);   // the sampler's deadband is in PpiDespike
+            _ppiGlide.Update(raw, outz, slowA, fastA, cut, 0, topA, confirmN);   // the sampler's deadband is in PpiDespike
         }
 
         static byte ToByte(double v) { return v <= 0 ? (byte)0 : v >= 255 ? (byte)255 : (byte)(v + 0.5); }
 
         static DateTime _lastPlaneProbeUtc = DateTime.MinValue;
+        static DateTime _lastPpiUseUtc = DateTime.MinValue;
+        static bool _planeKeptBars;
+        // last 24 changes of the video plane's answer with time (for "Light in Menus": which rc in which state)
+        static readonly Queue<string> _rcHist = new Queue<string>();
+        static int _rcLast = int.MinValue;
+        static DateTime _rcSince = DateTime.UtcNow;
+        static void NotePlaneRc(int rc)
+        {
+            if (rc == _rcLast) return;
+            DateTime now = DateTime.UtcNow;
+            lock (_rcHist)
+            {
+                if (_rcLast != int.MinValue)
+                    _rcHist.Enqueue(_rcSince.ToString("HH:mm:ss") + " rc=" + _rcLast + " for " + Math.Round((now - _rcSince).TotalSeconds, 1) + " s");
+                while (_rcHist.Count > 24) _rcHist.Dequeue();
+            }
+            if (_rcLast != int.MinValue && _rcLast != 0) _rcBeforeZero = _rcLast;
+            _rcLast = rc; _rcSince = now;
+        }
+        static int _rcBeforeZero;
+
+        /// <summary>Light in App Menus off: picture frames that come straight after an app menu (rc=-1) are
+        /// held dark until they last 4 s. Netflix menus flick to rc=0 for 1-3 s (previews), which would
+        /// flash the light. A pause comes from the film (rc=-4) and lights at once.</summary>
+        static bool MenuFlashHold(Config cfg)
+        {
+            return !cfg.PpiNotReadyFallback && _rcLast == 0 && _rcBeforeZero == -1 && (DateTime.UtcNow - _rcSince).TotalSeconds < 4.0;
+        }
+        static string PlaneRcHistory()
+        {
+            lock (_rcHist)
+                return string.Join("; ", _rcHist) + (_rcLast != int.MinValue ? "; now rc=" + _rcLast + " since " + _rcSince.ToString("HH:mm:ss") : "");
+        }
+        static string _lastPlaneInfo = "none";   // size and time of the last real video-plane frame
+        /// <summary>How the sampler took over: "drm" (rc=-4: HDCP source such as the PS5, or DRM apps on most
+        /// TVs) or "notready" (rc=-1 after video: Netflix on the S90H). Auto Measure Wait keeps a value per mode.</summary>
+        static volatile string PpiEngageMode = "drm";
+
+        /// <summary>Letterbox rows for the video plane taken from the sampler's last format, only if the
+        /// sampler ran within 10 min and the plane shows black (bar) rows inside both claimed bars.</summary>
+        static bool SamplerBarsOnPlane(VideoPlaneResult vr, Config cfg, out int top, out int bottom)
+        {
+            top = 0; bottom = -1;
+            if ((DateTime.UtcNow - _lastPpiUseUtc).TotalMinutes > 10 || vr == null || vr.Y == null) return false;
+            double t = PpiCapture.ActT, b = PpiCapture.ActB;
+            if (t < 0.03 || b > 0.97) return false;
+            int h = vr.H, w = vr.W;
+            int rt = (int)(t * h), rb = (int)(b * h);
+            // check rows at 30 % and 60 % into each claimed bar (the bar edge itself has a margin)
+            foreach (double f in new[] { 0.3, 0.6 })
+            {
+                if (!VideoPlaneCapture.RowIsBar(vr.Y, (int)(rt * f), w, 8, cfg.BarThresh)) return false;
+                if (!VideoPlaneCapture.RowIsBar(vr.Y, h - 1 - (int)((h - rb) * f), w, 8, cfg.BarThresh)) return false;
+            }
+            top = rt; bottom = rb;
+            return true;
+        }
         /// <summary>Stand-in result for a plane probe that was deliberately not made (shared, read-only).</summary>
         static readonly VideoPlaneResult PlaneAssumedLocked = new VideoPlaneResult { Rc = -4 };
         /// <summary>While the sampler carries the strip, ask the (DRM-locked) plane only this often.</summary>

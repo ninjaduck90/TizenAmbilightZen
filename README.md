@@ -38,17 +38,32 @@ picture. With the upstream build this looked restless on my TV:
 3. **Per-zone glide:** every zone glides to its new colour on its own, slowly for small changes and
    faster for real scene changes, in floating point instead of byte steps.
 4. **No flash on cuts** in streaming mode, and a softer glide on scene changes.
-5. **Presets:** Streaming (Calm / Balanced / Lively / Responsive), Picture (Film / Standard / Gaming)
-   and colour style (Natural / Vivid / Intense), or *Custom* with every value adjustable.
+5. **Styles:** the same choice for HDMI / PS5 and for streaming (Calm / Balanced / Lively / Responsive)
+   and a colour style (Natural / Vivid / Intense), or *Custom* with every value adjustable.
 6. **Colour correction for green-heavy strips:** `whiteG` and `yellowFix` take green back in whites and
    in yellow/orange, for COB strips whose green chips are stronger than red.
 7. **Smoothing test page** in the Settings app: moving test patterns on the strip
    that keep running while you change values, so you can tune by eye.
+8. **Better streaming sampler:** Auto Measure Wait tests how fast this TV's sampler can go and re-reads
+   suspicious values instead of showing them. Black bars of wide films are found and followed, single
+   one-reading flashes are held back, and the light goes out in app menus unless you want it there.
+9. **Game Mode on TVs that hide the picture there** (seen on the S90H with a PS5): detected
+   automatically and measured with safe timing and the HDMI / PS5 Style. It is still a few small spots,
+   so it is slower than HDMI outside Game Mode, and console menus cannot be told apart from games.
+10. **Colour Areas** (default *Detailed*): *Grouped* lets neighbouring areas with similar colours light
+    up as one calm block while strong colour edges stay; *Dominant* (HDMI only) shows each block's
+    strongest colour instead of the average. For HDMI / PS5 and, as Detailed / Grouped, for streaming.
+11. **Focus on Motion** (streaming, default off; always on in Game Mode): one of the TV's two measuring
+    slots follows the spot that changes most, so moving edges are measured several times as often.
+12. **Dark Detail** (streaming and Game Mode on the sampler, default off): in dark areas each point also
+    measures two spots beside it and shows the average, so faint lights in star fields and night skies
+    glow steadily instead of being missed. Dark areas then react about half a second slower.
 
-What every profile, preset and setting does: **[Settings guide](docs/settings-guide.md)**.
+What every style and setting does: **[Settings guide](docs/settings-guide.md)**. What we measured on
+the TV and why the sampler works the way it does: **[Field findings](docs/findings-s90h.md)**.
 
-Everything is adjustable on the TV in the **TizenAmbilightZen Settings** app, on the new *Streaming* page and
-the existing *Picture* page. The full-picture path (YouTube, Jellyfin, games, live TV) can use the same
+Everything is adjustable on the TV in the **TizenAmbilightZen Settings** app, with one page each for
+*HDMI / PS5*, *Streaming* and *Colours*. The full-picture path (YouTube, Jellyfin, games, live TV) can use the same
 glide.
 
 ## Install
@@ -84,8 +99,9 @@ carried over unless you import them: install TizenAmbilightZen first, import on 
 
 ## Tested on
 
-A Samsung TV with a 68-LED WLED COB strip (22 / 12 / 22 / 12) on a Gledopto controller. Other TVs
-should behave like the upstream project; see its
+A Samsung S90H OLED (2025, Tizen 10) with a 68-LED WLED COB strip (22 / 12 / 22 / 12) on a Gledopto
+controller, with Netflix, Prime Video and a PS5. Other TVs should behave like the upstream project; the
+sampler timings are tested on each TV and fall back to safe values. See the upstream
 [compatibility notes](docs/upstream-README.md#compatibility).
 
 ## Vibecoded

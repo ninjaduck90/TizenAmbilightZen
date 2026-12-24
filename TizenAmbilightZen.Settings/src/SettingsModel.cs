@@ -23,6 +23,7 @@ namespace TizenAmbilight.Settings
         public Func<SettingsModel, string> Info;    // Info rows: computed text
         public Func<SettingsModel, double> DynamicMax;
         public Func<SettingsModel, bool> Dimmed;    // shown greyed out (setting currently has no effect)
+        public bool Advanced;                       // only shown while the page's "Show Advanced Settings" is on
     }
 
     public sealed class Category
@@ -139,6 +140,7 @@ namespace TizenAmbilight.Settings
             { "videoPreset:1", new Dictionary<string, double> { { "alpha", 0.12 }, { "videoCut", 70 }, { "videoCalm", 5 } } },
             { "videoPreset:2", new Dictionary<string, double> { { "alpha", 0.18 }, { "videoCut", 55 }, { "videoCalm", 4 } } },
             { "videoPreset:3", new Dictionary<string, double> { { "alpha", 0.30 }, { "videoCut", 40 }, { "videoCalm", 3 } } },
+            { "videoPreset:4", new Dictionary<string, double> { { "alpha", 0.45 }, { "videoCut", 30 }, { "videoCalm", 2 } } },
         };
 
         bool TryPresetValue(string key, out double v)
@@ -406,6 +408,14 @@ namespace TizenAmbilight.Settings
                    ", bottom " + e[2] + ", left " + e[3] + " = " + (e[0] + e[1] + e[2] + e[3]) + " zones";
         }
 
+        internal string SettleText()
+        {
+            if (!StatusFresh) return "Shown while the service runs.";
+            object o;
+            string s = Status.TryGetValue("settle_auto", out o) ? o as string : null;
+            return string.IsNullOrEmpty(s) ? "No result yet." : s;
+        }
+
         string StatusText()
         {
             if (DateTime.UtcNow < RestartingUntilUtc) return "Restarting the Ambilight service...";
@@ -575,10 +585,20 @@ namespace TizenAmbilight.Settings
             }
             picture.Items.Add(new SettingItem
             {
-                Key = "videoPreset", Title = "Video Preset", Kind = ItemKind.Choice,
-                Choices = new[] { "0", "1", "2", "3" }, ChoiceLabels = new[] { "Custom", "Film", "Standard", "Gaming" },
+                Key = "videoPreset", Title = "Style", Kind = ItemKind.Choice,
+                Choices = new[] { "1", "2", "3", "4", "0" }, ChoiceLabels = new[] { "Calm", "Balanced", "Lively", "Responsive", "Custom" },
                 DefaultChoice = "0",
-                Help = "HDMI only (PS5 and other unprotected sources). Film is calmer, Gaming reacts fastest. Custom uses Response Speed below."
+                Help = "How the light moves for HDMI and the PS5. Calm suits films, Responsive suits fast games. Custom uses the advanced values. " +
+                       "Also used in Game Mode on TVs that hide the picture there (the console is then measured at a few points like streaming)."
+            });
+            picture.Items.Add(new SettingItem
+            {
+                Key = "colourAreas", Title = "Colour Areas", Kind = ItemKind.Choice,
+                Choices = new[] { "0", "1", "2" }, ChoiceLabels = new[] { "Detailed", "Grouped", "Dominant" }, DefaultChoice = "0",
+                Help = "HDMI and PS5. Detailed: every area of the strip shows its own colour. Grouped: neighbouring areas " +
+                       "with similar colours light up as one block, strong colour edges stay. Dominant: the strip is cut " +
+                       "into blocks of about five areas and each shows its strongest colour instead of the average. " +
+                       "In Game Mode on TVs that hide the picture, Dominant works like Grouped."
             });
             picture.Items.Add(new SettingItem
             {
@@ -648,7 +668,7 @@ namespace TizenAmbilight.Settings
             Func<SettingsModel, bool> ppiByPreset = m => m.GetString(m.Find("ppiPreset")) != "0";
             stream.Items.Add(new SettingItem
             {
-                Key = "ppiPreset", Title = "Streaming Preset", Kind = ItemKind.Choice,
+                Key = "ppiPreset", Title = "Style", Kind = ItemKind.Choice,
                 Choices = new[] { "1", "2", "3", "4", "0" }, ChoiceLabels = new[] { "Calm", "Balanced", "Lively", "Responsive", "Custom" },
                 DefaultChoice = "2",
                 Help = "Calm is the most restful, Responsive follows quickest; every preset glides smoothly into a new scene. Custom uses the values below."
@@ -689,6 +709,69 @@ namespace TizenAmbilight.Settings
             });
             stream.Items.Add(new SettingItem
             {
+                Key = "ppiFocusMotion", Title = "Focus on Motion", Kind = ItemKind.Toggle, Default = 0,
+                Help = "One of the TV's two measuring slots goes to the spot that is changing most, so moving edges are measured several times as often. " +
+                       "Calm spots are then read half as often. Streaming, and Game Mode where it is always on."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "ppiColourAreas", Title = "Colour Areas", Kind = ItemKind.Choice,
+                Choices = new[] { "0", "1" }, ChoiceLabels = new[] { "Detailed", "Grouped" }, DefaultChoice = "0",
+                Help = "Streaming only. Detailed: every area of the strip shows its own colour. Grouped: neighbouring areas " +
+                       "with similar colours light up as one block and a single stray area takes its neighbours' colour; " +
+                       "strong colour edges stay. Colour Blend then decides how soft the borders look."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "ppiNotReadyFallback", Title = "Light in App Menus", Kind = ItemKind.Toggle, Default = 0,
+                Help = "Streaming only. On: the light also follows the menus of apps like Netflix (browse pages, " +
+                       "previews). Off: the light goes out a few seconds after a film ends and you are back in the menu. " +
+                       "Films and paused films keep their light either way. Console menus in Game Mode cannot be told apart from the game, so they stay lit."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "ppiBars", Title = "Detect Black Bars", Kind = ItemKind.Toggle, Default = 1,
+                Help = "Streaming only. Finds fixed black bars (wide films like Star Trek, 4:3 shows) and moves the measure " +
+                       "points onto the picture. Checks again every few seconds, so a format change is followed. A dark " +
+                       "scene is not taken for a bar: bars must be pure black and confirmed several times."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "ppiDarkDetail", Title = "Dark Detail", Kind = ItemKind.Toggle, Default = 0,
+                Help = "Streaming, and Game Mode on TVs that hide the picture. In dark areas (star fields, night skies) each point also measures two spots " +
+                       "beside it and shows the average, so faint nebulae and lights glow steadily instead of being " +
+                       "missed. Same number of readings; dark areas react about half a second slower."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "ppiSettleMs", Title = "Measure Wait", Kind = ItemKind.Number, Min = 0, Max = 40, Default = 0,
+                Step = 1, BigStep = 5, Unit = "ms", ZeroLabel = "Auto",
+                Help = "How long the sampler waits before reading a spot. Auto starts with the TV's own value and, while a " +
+                       "picture is paused, tests how short this TV can go without old values and uses that. Later checks add 1 ms " +
+                       "if old values show up, 2 ms if unsure. Shorter means more readings per second. Game Mode has its own " +
+                       "Measure Wait on the HDMI / PS5 page."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "ppiGameSettleMs", Title = "Game Mode Measure Wait", Kind = ItemKind.Number, Min = 0, Max = 60, Default = 0,
+                Step = 1, BigStep = 5, Unit = "ms", ZeroLabel = "Auto",
+                Help = "Only for consoles in Game Mode on TVs that hide the picture there (measured at a few points). In Game Mode, " +
+                       "the TV needs a longer wait than for films. Auto uses a safe 40 ms, or a value measured " +
+                       "on your TV model (S90H: 34 ms with no errors at 60 and 120 Hz), and adds 1-2 ms if errors show up. " +
+                       "Too low gives flicker or wrong colours: then set it higher."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "_settleRetest", Title = "Test Measure Wait", Kind = ItemKind.Action,
+                Help = "Shows a black and white test picture and measures how short this TV's Measure Wait can be " +
+                       "(about 15 s). The result is used straight away when Measure Wait is on Auto."
+            });
+            stream.Items.Add(new SettingItem
+            {
+                Key = "_settleInfo", Title = "Measure Wait Test", Kind = ItemKind.Info, Info = m => m.SettleText()
+            });
+            stream.Items.Add(new SettingItem
+            {
                 Key = "ppiSaturation", Title = "Streaming Colour", Kind = ItemKind.Number, Min = 0, Max = 2.0, Default = 1.0,
                 Step = 0.05, BigStep = 0.25, Decimals = 2,
                 Help = "Colour intensity for protected apps only. 1.00 shows the measured colours as they are; up to about 1.40 for a more vivid look. " +
@@ -718,7 +801,7 @@ namespace TizenAmbilight.Settings
                                        "White / Yellow / Orange (White Balance)", "All Main Colours (2 s each)" },
                 Help = "Chaser: a dot circles the TV; good smoothing pulls a soft tail behind it. " +
                        "Colour Change + Noise: a new colour every 3 s, and the light should stay calm in between. " +
-                       "'Streaming' uses Netflix timing. The pattern keeps running on every page until you choose Off here."
+                       "'Streaming' measures like the TV's sampler does (your Sampler Points, two at a time). The pattern keeps running on every page until you choose Off here."
             });
             smooth.Items.Add(new SettingItem
             {
@@ -733,7 +816,7 @@ namespace TizenAmbilight.Settings
                 Key = "ppiZones", Title = "Sampler Points",
                 Dimmed = m => m.GetString(m.Find("captureBackend")) == "file", Kind = ItemKind.Number, Min = 4, Max = 73, Default = 24,
                 Step = 1, BigStep = 4,
-                Help = "Streaming (protected apps) only. Points the hardware sampler measures round the screen. More is finer but each updates more slowly. HDMI and the PS5 always use one zone per LED."
+                Help = "Streaming (protected apps) only. Points the hardware sampler measures round the screen. More is finer but each updates more slowly. HDMI outside Game Mode uses one zone per LED; Game Mode (e.g. PS5) uses its own fixed 10 points."
             });
             support.Items.Add(new SettingItem
             {
@@ -758,6 +841,60 @@ namespace TizenAmbilight.Settings
                 Help = "Open source, MIT licensed."
             });
             cats.Add(support);
+            return Regroup(cats);
+        }
+
+        public const string AdvancedKey = "_advanced";
+
+        /// <summary>Visible on its page: not advanced, or that page's "Show Advanced Settings" is on.</summary>
+        public bool IsVisible(SettingItem it)
+        {
+            if (!it.Advanced) return true;
+            double v;
+            return _transient.TryGetValue(AdvancedKey, out v) && v != 0;
+        }
+
+        /// <summary>Pages by what the user wants to change (2026-12 redesign): one page per source with the
+        /// same style choice, one shared colour page, details under "Show Advanced Settings". The items
+        /// and their keys are unchanged, so every stored value keeps working.</summary>
+        static List<Category> Regroup(List<Category> old)
+        {
+            var all = new Dictionary<string, SettingItem>(StringComparer.Ordinal);
+            foreach (var c in old) foreach (var it in c.Items) if (!all.ContainsKey(it.Key)) all[it.Key] = it;
+            var cats = new List<Category>();
+            Action<string, string, string[], string[]> page = (title, desc, main, adv) =>
+            {
+                var c = new Category { Title = title, Description = desc };
+                foreach (string k in main) { SettingItem it; if (all.TryGetValue(k, out it)) c.Items.Add(it); }
+                if (adv != null && adv.Length > 0)
+                {
+                    c.Items.Add(new SettingItem
+                    {
+                        Key = AdvancedKey, Title = "Show Advanced Settings", Kind = ItemKind.Toggle, Transient = true,
+                        Help = "Shows the detail values behind the style on every page. A style other than Custom sets them for you."
+                    });
+                    foreach (string k in adv) { SettingItem it; if (all.TryGetValue(k, out it)) { it.Advanced = true; c.Items.Add(it); } }
+                }
+                cats.Add(c);
+            };
+            page("Ambilight", "Switch the light on or off and see what it is doing.",
+                 new[] { "outputEnabled", "_status", "captureBackend", "_restart" }, null);
+            page("LED Strip", "Your WLED controller and how the LEDs run round the screen. Use the Edge Colour Test to line them up.",
+                 new[] { "wledIp", "ledCount", "ledsTop", "ledsRight", "ledsBottom", "ledsLeft", "mapOffset", "mapReverse", "_layout", TestKey },
+                 new[] { "wledPort" });
+            page("Colours", "How the colours look, for every source: HDMI, the PS5 and streaming.",
+                 new[] { "colourPreset", "yellowFix", "whiteR", "whiteG", "whiteB" },
+                 new[] { "adaptiveGamma", "gamma", "saturation", "spatial", "black", "ppiSaturation", "ppiSpatial" });
+            page("HDMI / PS5", "Consoles, set-top boxes and unprotected apps: the TV gives the whole picture.",
+                 new[] { "videoPreset", "colourAreas", "bandFrac", "bars", "hdr", "staleMs", "ppiGameSettleMs" },
+                 new[] { "alpha", "videoCut", "videoCalm", "targetFps" });
+            page("Streaming", "Protected apps like Netflix and Disney+, and consoles in Game Mode on TVs that hide the picture there: the TV allows only a few measuring points.",
+                 new[] { "ppiPreset", "ppiColourAreas", "ppiNotReadyFallback", "ppiBars", "ppiDarkDetail", "ppiSettleMs", "_settleRetest", "_settleInfo", "bandFrac" },
+                 new[] { "ppiFocusMotion", "ppiZones", "ppiAlpha", "ppiCutAlpha", "ppiAlphaCut", "ppiDeadband", "ppiDespike", "ppiPunch" });
+            page("Tests", "Test patterns on the LED strip. They keep running while you change values on other pages, until you set them to Off.",
+                 new[] { SmoothTestKey, "_smoothInfo" }, null);
+            page("More", "Import, reset and version information.",
+                 new[] { "_import", "_reset", "_about" }, null);
             return cats;
         }
     }

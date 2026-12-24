@@ -74,7 +74,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ninjaduck90.TizenAmbilightZen";
         // The app version, shown in the Settings app and reported in telemetry. It MUST equal "v" + the
         // version in both tizen-manifest.xml files (CI checks this). Upstream used build ids up to "v8".
-        public const string Version = "v1.2.4";
+        public const string Version = "v1.3.0";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
@@ -138,6 +138,9 @@ namespace TizenAmbilight
         static string CaptureFileName = "amb.png";
 
         static Config _cfg;   // set once at startup; read by the shutdown hook
+        static DateTime _lastFreshUtc = DateTime.MinValue;
+        static DateTime _ppiSinceUtc = DateTime.MinValue;
+        static bool _wasPpi;
 
         static readonly DateTime ProcessStartUtc = DateTime.UtcNow;
         // GUARDED BY _logLock. The I/O worker calls L() too (stats POST failures), so this list has
@@ -530,6 +533,18 @@ namespace TizenAmbilight
                         continue;
                     }
 
+                    // ---- Measure Wait test in the settings app: sampler on the app's own test picture ----
+                    if (_uiHeartbeat == UserSettings.HeartbeatSettle)
+                    {
+                        SettleUiStep(cfg, st);
+                        st.LastStatus = "measure wait test (settings app)";
+                        MaybeWriteStatus(cfg, st);
+                        MaybePost(cfg, captureDir, layout, smoothed, st);
+                        Thread.Sleep(200);
+                        continue;
+                    }
+                    SettleUiReset();
+
                     // ---- Smoothing test page: synthetic pattern through the real glide, no capture ----
                     string hb = _uiHeartbeat;
                     if (hb != null && hb.StartsWith(UserSettings.HeartbeatSmooth, StringComparison.Ordinal) && cfg.HasWled)
@@ -576,10 +591,16 @@ namespace TizenAmbilight
                                 _lastPlaneProbeUtc = DateTime.UtcNow;
                             }
                             if (!_ppiAuto || vr.Rc != -4 || vr.HasFrame) st.LastStatus = vr.Status;
+                            if (vr != PlaneAssumedLocked) NotePlaneRc(vr.HasFrame ? 0 : vr.Rc);
+                            if (vr.HasFrame && !_ppiAuto && MenuFlashHold(cfg))
+                                vr = new VideoPlaneResult { Rc = -1, Error = "held dark: picture right after an app menu (Light in App Menus off)" };
                             capMs = vr.CaptureMs;
                             if (vr.HasFrame)
                             {
                                 _drmStreak = 0;
+                                _lastPlaneFrameUtc = DateTime.UtcNow;
+                                _lastPlaneInfo = vr.W + "x" + vr.H + " at " + DateTime.UtcNow.ToString("HH:mm:ss") + " UTC";
+                                _notReadySinceUtc = DateTime.MinValue;
                                 if (_ppiAuto)
                                 {
                                     _ppiAuto = false; st.PpiSwitches++;
@@ -593,18 +614,68 @@ namespace TizenAmbilight
                                 // post-start burst and must NOT trigger the fallback, and it must not
                                 // reset the streak either, or an rc=-4/-1 mix would never qualify.
                                 if (_drmStreak < 1000000) _drmStreak++;     // telemetry value; bounded
+                                if (vr != PlaneAssumedLocked) _menuSinceUtc = DateTime.MinValue;   // a real rc=-4 answer
                                 if (!_ppiAuto && _drmStreak >= PpiEnterStreak && EnsurePpi(cfg))
                                 {
                                     _ppiAuto = true; st.PpiSwitches++;
+                                    PpiEngageMode = "drm";
+                                    // a new source (another app in front, or the plane just showed a picture without
+                                    // the film's bars, e.g. the PS5): the old letterbox must not carry over
+                                    string fgNow = ForegroundProbe.Probe();
+                                    if (PpiCapture.ShouldResetBars((DateTime.UtcNow - _lastPlaneFrameUtc).TotalSeconds < 10, _planeKeptBars, _fgAtEngage, fgNow))
+                                        PpiCapture.ResetBars("new source (" + (_fgAtEngage != null && _fgAtEngage != fgNow ? "foreground " + _fgAtEngage + " -> " + fgNow : "plane picture without the bars") + ")");
+                                    _fgAtEngage = fgNow;
                                     L("video plane rc=-4 x" + _drmStreak + " (DRM): falling back to the ppi_ve hardware sampler");
+                                }
+                            }
+                            else if (vr.Rc == -1 && vr != PlaneAssumedLocked && !cfg.PpiNotReadyFallback && _ppiAuto && !forcePpi)
+                            {
+                                // "Light in App Menus" off: on the S90H a protected film answers rc=-4 and an app's
+                                // menu rc=-1. rc=-1 for 1.5 s while the sampler runs = the film ended, a menu is up:
+                                // hand back to the plane, which gives no picture, and fade the strip out
+                                // (menuFadeMs). Pause answers rc=0 and is not affected.
+                                // 1.5 s (estimate: the data show no rc=-1 gaps inside a film, menus lasted >= 1.8 s);
+                                // 1.0 s when the foreground app changed since the film started (an app switch itself gave 0.7 s of rc=-1) (back to Home etc.)
+                                DateTime nowMenu = DateTime.UtcNow;
+                                if (_menuSinceUtc == DateTime.MinValue)
+                                {
+                                    _menuSinceUtc = nowMenu;
+                                    string fg = ForegroundProbe.Probe();
+                                    _menuFast = _fgAtEngage != null && fg != _fgAtEngage && !fg.StartsWith("error", StringComparison.Ordinal) && fg != "timeout";
+                                }
+                                else if ((nowMenu - _menuSinceUtc).TotalSeconds >= (_menuFast ? 1.0 : 1.5))
+                                {
+                                    _ppiAuto = false; st.PpiSwitches++; _drmStreak = 0; _menuSinceUtc = DateTime.MinValue;
+                                    PpiCapture.Park();
+                                    L("video plane rc=-1 for " + (_menuFast ? "1.0" : "1.5") + " s while the sampler ran" + (_menuFast ? " (other app in front)" : "") + ": app menu, light off (Light in App Menus = off)");
+                                    FadeOut(cfg, "app menu: strip faded out over " + cfg.MenuFadeMs + " ms");
+                                }
+                            }
+                            else if (vr.Rc == -1 && vr != PlaneAssumedLocked && cfg.PpiNotReadyFallback && !_ppiAuto)
+                            {
+                                DateTime nowNr = DateTime.UtcNow;
+                                if (_notReadySinceUtc == DateTime.MinValue)
+                                {
+                                    _notReadySinceUtc = nowNr;
+                                    _notReadyAfterVideo = (nowNr - _lastPlaneFrameUtc).TotalSeconds <= NotReadyGapSec;
+                                }
+                                if (_notReadyAfterVideo && (nowNr - _notReadySinceUtc).TotalSeconds >= NotReadyEnterSec && EnsurePpi(cfg))
+                                {
+                                    _ppiAuto = true; st.PpiSwitches++; NotReadyEngages++;
+                                    PpiEngageMode = "notready";
+                                    L("video plane rc=-1 for " + NotReadyEnterSec + " s right after video frames: treating it as protected video, hardware sampler on (ppiNotReadyFallback)");
                                 }
                             }
                             usePpi = _ppiAuto && !vr.HasFrame;
                         }
+                        if (!usePpi) _wasPpi = false;
                         st.BackendActive = usePpi ? (forcePpi ? "ppi(forced)" : "ppi(auto)") : "video_plane";
 
                         if (usePpi)
                         {
+                            _lastPpiUseUtc = DateTime.UtcNow;
+                            if (!_wasPpi) { _ppiSinceUtc = DateTime.UtcNow; _wasPpi = true; }
+                            SettleAutoStep(cfg, st, _ppiSinceUtc);   // Auto Measure Wait (Measure Wait = 0)
                             if (!EnsurePpi(cfg))
                             {
                                 st.LastStatus = "ppi unavailable: " + (PpiCapture.InitError ?? "init pending");
@@ -632,7 +703,7 @@ namespace TizenAmbilight
                                 continue;
                             }
                             if ((st.PpiFrames & 31) == 0 || !st.LastStatus.StartsWith("ppi", StringComparison.Ordinal))
-                                st.LastStatus = (forcePpi ? "ppi(forced) " : "ppi(auto) ") + "rolling pz=" + PpiCapture.PzRequested +
+                                st.LastStatus = (forcePpi ? "ppi(forced) " : "ppi(auto) ") + "rolling pz=" + PpiCapture.PzInUse + (PpiCapture.GameMode ? " (game mode)" : "") +
                                                 " settle=" + PpiCapture.EffectiveSleepMs + "ms" +
                                                 (vr != null ? "; plane: " + vr.Status : "");
                             st.LastRetPath = "(" + PpiCapture.ApiFamily + " hardware sampler)";
@@ -671,10 +742,12 @@ namespace TizenAmbilight
                             raw = _ppiRaw;
                             zMs = 0;
                             ppiDtSec = (DateTime.UtcNow - _lastPpiFrameUtc).TotalSeconds;
-                            PpiDespike(_ppiRaw, ppiDtSec > 2.0, cfg.PpiDespike, cfg.PpiDeadband);
+                            bool game = PpiCapture.GameMode;
+                            PpiDespike(_ppiRaw, ppiDtSec > 2.0, game ? cfg.GameDespike : cfg.PpiDespike, game ? cfg.GameDeadband : cfg.PpiDeadband);
                             // streaming colour intensity (the plane applies cfg.Saturation in ExtractYuv);
                             // after the despike so the median filter still sees the measured values
-                            if (cfg.PpiSaturation != 1.0) SaturateZones(_ppiRaw, cfg.PpiSaturation);
+                            double satP = game ? cfg.Saturation : cfg.PpiSaturation;   // game mode = the PS5: HDMI colours
+                            if (satP != 1.0) SaturateZones(_ppiRaw, satP);
                             _lastPpiFrameUtc = DateTime.UtcNow;
                             if (ppiDtSec < 0.005 || ppiDtSec > 2.0) ppiDtSec = 0.04;
                             goto smoothStage;
@@ -806,8 +879,14 @@ namespace TizenAmbilight
                             }
                             else
                             {
-                                barTop = 0; barBottom = -1;
-                                st.BarTopNow = 0; st.BarBottomNow = 0;
+                                // The row test stays off (false crops on the reference TV). But when the
+                                // sampler found letterbox bars in the last 10 min (a protected film that
+                                // the TV now hands to the video plane, e.g. paused on Netflix), keep using
+                                // that format while the plane CONFIRMS the bar rows are black.
+                                int sT, sB;
+                                if (SamplerBarsOnPlane(vr, cfg, out sT, out sB)) { barTop = sT; barBottom = sB; _planeKeptBars = true; }
+                                else { barTop = 0; barBottom = -1; _planeKeptBars = false; }
+                                st.BarTopNow = barTop; st.BarBottomNow = barBottom < 0 ? 0 : barBottom;
                             }
 
                             // ---- HORIZONTAL (pillarbox) ----
@@ -986,9 +1065,14 @@ namespace TizenAmbilight
                     {
                         // streaming: per-zone glide in floating point (see PpiSmooth)
                         double k = ppiDtSec * 25.0;
-                        double slowA = 1.0 - Math.Pow(1.0 - cfg.PpiAlpha, k);
-                        double fastA = 1.0 - Math.Pow(1.0 - Math.Max(cfg.PpiAlpha, cfg.PpiCutAlpha), k);
-                        PpiSmooth(raw, smoothed, slowA, fastA, cfg.PpiAlphaCut);
+                        bool gm = PpiCapture.GameMode;
+                        double pa = gm ? cfg.GameAlpha : cfg.PpiAlpha, pca = gm ? cfg.GameCutAlpha : cfg.PpiCutAlpha;
+                        double slowA = 1.0 - Math.Pow(1.0 - pa, k);
+                        double fastA = 1.0 - Math.Pow(1.0 - Math.Max(pa, pca), k);
+                        // big changes: up to 0.45 per 25 fps frame (90 % in ~0.15 s once measured), held until close
+                        double topA = 1.0 - Math.Pow(1.0 - 0.45, k);
+                        // game mode: a jump was already confirmed by the re-read, so the glide speeds up at once
+                        PpiSmooth(raw, smoothed, slowA, fastA, gm ? cfg.GameAlphaCut : cfg.PpiAlphaCut, topA, gm ? 1 : 2);
                     }
                     else if (ppiDtSec <= 0 && cfg.VideoGlide)
                     {
@@ -1013,7 +1097,12 @@ namespace TizenAmbilight
                     shaped.CopyFrom(smoothed);
                     // blend along the perimeter so adjacent zones merge into one halo instead of
                     // reading as discrete patches (zone order is already the ring, so it wraps)
-                    Colors.SpatialRing(shaped, ppiDtSec > 0 ? cfg.PpiSpatial : cfg.Spatial);
+                    // Colour Areas first (what the areas are), then the blend (how soft their borders are)
+                    // the PS5 in game mode comes over the sampler but uses the HDMI / PS5 and Colour Blend values;
+                    // Dominant needs the full picture, so there it acts like Grouped
+                    bool ppiNotGame = ppiDtSec > 0 && !PpiCapture.GameMode;
+                    _colourAreas.Apply(shaped, ppiNotGame ? cfg.PpiColourAreas : ppiDtSec > 0 ? Math.Min(1, cfg.ColourAreas) : cfg.ColourAreas);
+                    Colors.SpatialRing(shaped, ppiNotGame ? cfg.PpiSpatial : cfg.Spatial);
                     ssw.Stop();
                     double sMs = ssw.Elapsed.TotalMilliseconds;
 
@@ -1068,6 +1157,7 @@ namespace TizenAmbilight
                                                                     effGamma, cfg.Black,
                                                                     cfg.MapOffset, cfg.MapReverse, cfg.LedCount);
                         string err = WledOutput.Send(cfg.WledIp, cfg.WledPort, payload);
+                        _lastPayload = payload;
                         if (err == null) { st.SendOk++; st.LastSendErr = null; }
                         else { st.SendFail++; st.LastSendErr = err; if (st.SendFail % 20 == 1) L("wled send: " + err); }
                     }

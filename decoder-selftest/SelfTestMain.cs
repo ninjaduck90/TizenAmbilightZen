@@ -537,6 +537,223 @@ namespace DecoderSelfTest
             }
 
             Console.WriteLine();
+            Console.WriteLine("[12b] Auto Measure Wait sweep with simulated pictures");
+            {
+                // simulated TV: settle times >= staleBelow read fresh; scene changes make given steps invalid
+                Func<int, Func<int, int, bool>, Func<int, PpiCapture.FreshStep>> tv = (staleBelow, changed) =>
+                {
+                    var tries = new System.Collections.Generic.Dictionary<int, int>();
+                    return d =>
+                    {
+                        int n; tries.TryGetValue(d, out n); tries[d] = n + 1;
+                        bool ok = !changed(d, n);
+                        return new PpiCapture.FreshStep { SettleMs = d, Valid = ok, Reads = 96,
+                            FreshPct = d >= staleBelow ? 100 : 90, Ambiguous = 0 };
+                    };
+                };
+                int[] fine = { 20, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10 };
+                Check(PpiCapture.RunSweep(fine, tv(13, (d, n) => false), 2, null) == 13, "still picture: shortest clean 13 ms", "");
+                Check(PpiCapture.RunSweep(fine, tv(13, (d, n) => d == 19 && n == 0), 2, null) == 13,
+                      "scene change once at 19 ms: step repeated, result unchanged", "");
+                Check(PpiCapture.RunSweep(fine, tv(13, (d, n) => d == 16), 2, null) == -1,
+                      "picture keeps changing at 16 ms: sweep void", "");
+                Check(PpiCapture.RunSweep(fine, tv(21, (d, n) => false), 2, null) == -2, "stale already at 20 ms", "");
+                Check(PpiCapture.RunSweep(fine, tv(18, (d, n) => false), 2, null) == 18, "stops at the first stale step", "");
+                Check(PpiCapture.RunSweep(new[] { 17, 16, 15 }, tv(16, (d, n) => false), 2, null) == 16, "re-check: +1 ms case", "");
+                Check(PpiCapture.RunSweep(fine, d => null, 2, null) == -1, "aborted sweep is void", "");
+                var amb = new PpiCapture.FreshStep { Valid = true, FreshPct = 100, Reads = 96, Ambiguous = 30 };
+                Check(!amb.Clean, "mostly in-between reads are not clean", "");
+            }
+
+            Console.WriteLine();
+            Console.WriteLine("[12e] Auto Measure Wait: running stale check (S90H Netflix menu)");
+            Check(PpiCapture.StaleStep(82, 0, 0) == 0, "20 ms run (0 of 82 off) keeps the value", "");
+            Check(PpiCapture.StaleStep(534, 87, 0) == 2, "13 ms run (87 of 534 off) raises by 2 ms", "");
+            Check(PpiCapture.StaleStep(300, 5, 0) == 1, "a few early reads (1.7 %) raise by 1 ms", "");
+            Check(PpiCapture.StaleStep(300, 2, 0) == 0, "two single early reads are not enough", "");
+            Check(PpiCapture.StaleStep(300, 1, 4) == 2, "mostly unclear raises by 2 ms", "");
+
+            Check(!PpiCapture.RaiseForRate(13, 20, 3000, 480), "re-read: 16 % early batches at 13 ms are cheaper than 14 ms", "");
+            Check(PpiCapture.RaiseForRate(13, 20, 3000, 2400), "re-read: 80 % early batches make 14 ms worth it", "");
+            Check(!PpiCapture.RaiseForRate(19, 20, 3000, 3000), "never above the TV value", "");
+
+            Console.WriteLine("[12g] Game Mode motion check (+1/+2 ms) and the wait by model");
+            {
+                long W = PpiCapture.MotionWindowReads;
+                Check(PpiCapture.MotionStep(W, 0) == 0, "motion: no early reads keeps the wait", "");
+                Check(PpiCapture.MotionStep(W, 3) == 0, "motion: 3 early reads (game content at 34 ms on the S90H) keep the wait", "");
+                Check(PpiCapture.MotionStep(W, 16) == 1, "motion: 32 ms's rate (2.6 per 1,000) raises by 1 ms", "");
+                Check(PpiCapture.MotionStep(W, 90) == 2, "motion: v31's rate (~1.5 %) raises by 2 ms", "");
+                // chance of a raise at the S90H's 34 ms rate (2 in 6,800) in one window, Poisson
+                double lam = W * 2.0 / 6800, pk = Math.Exp(-lam), cum = 0;
+                for (int k = 0; k < 10; k++) { cum += pk; pk *= lam / (k + 1); }
+                Check(1 - cum < 1e-4, "motion: a false raise at 34 ms is rarer than 1 in 10,000 windows (~280 h of play)", (1 - cum).ToString("E2"));
+                Check(PpiCapture.ModelGameWaitMs("GQ77S90HATXZG") == 34 && PpiCapture.ModelGameWaitMs("QE65S90HAEXXU") == 34 && PpiCapture.ModelGameWaitMs("QE65S95BATXXN") == 0 &&
+                      PpiCapture.ModelGameWaitMs("") == 0 && PpiCapture.ModelGameWaitMs("GQ55S90DAEXZG") == 0, "Game Mode wait by model: S90H 34 ms, every other model 0 (= safe 40)", "");
+            }
+
+            Console.WriteLine("[12h] Game Mode motion check on a simulated game (same code path as on the TV)");
+            {
+                // Simulated PS5 game on 10 points, 2 slots, run through the SAME pick / read / hold / count code
+                // as on the TV (PpiCapture.TestBatch) at 34 ms. pEarly: chance that a reading returns the colour
+                // at the slot's PREVIOUS point (an early read). Content flashes: a point really shows a far
+                // colour for 30 ms (game content). Scene cuts move every point.
+                Func<double, double, int, int> sim = (pEarly, flashPerSec, seed) =>
+                {
+                    var rnd = new Random(seed);
+                    const int n = 10;
+                    var t0 = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+                    double now = 0;
+                    PpiCapture.Clock = () => t0.AddSeconds(now);
+                    PpiCapture.TestInit(n);
+                    PpiCapture.TestSetGameMode(true);
+                    int keepAuto = PpiCapture.AutoSettleMs; PpiCapture.AutoSettleMs = 34;
+                    long r0, l0, v0, e0; PpiCapture.TakeMotion(34, 0, out r0, out l0, out v0, out e0);   // start from zero
+                    var baseCol = new int[n * 3];
+                    Action newScene = () => { for (int i = 0; i < n * 3; i++) baseCol[i] = rnd.Next(0, 1024); };
+                    newScene();
+                    var flashUntil = new double[n]; var flashCol = new int[n * 3];
+                    var prevPt = new int[] { -1, -1 };
+                    var pick = new int[16];
+                    double nextCut = 3;
+                    Func<int, int[]> truth = pt => now < flashUntil[pt]
+                        ? new[] { flashCol[pt * 3], flashCol[pt * 3 + 1], flashCol[pt * 3 + 2] }
+                        : new[] { baseCol[pt * 3], baseCol[pt * 3 + 1], baseCol[pt * 3 + 2] };
+                    Func<int, int, int[]> read = (slot, pt) =>
+                    {
+                        int[] v = (prevPt[slot] >= 0 && rnd.NextDouble() < pEarly) ? truth(prevPt[slot]) : truth(pt);
+                        prevPt[slot] = pt;
+                        return new[] { Math.Max(0, Math.Min(1023, v[0] + rnd.Next(-6, 7))), Math.Max(0, Math.Min(1023, v[1] + rnd.Next(-6, 7))), Math.Max(0, Math.Min(1023, v[2] + rnd.Next(-6, 7))) };
+                    };
+                    int step = -1; long mr = 0, ml, mrv, me;
+                    for (int guard = 0; guard < 200000 && step < 0; guard++)
+                    {
+                        if (now >= nextCut) { newScene(); nextCut = now + 2 + rnd.NextDouble() * 4; }
+                        for (int pt = 0; pt < n; pt++)
+                            if (rnd.NextDouble() < flashPerSec / n * 0.034 && now >= flashUntil[pt])
+                            { flashUntil[pt] = now + 0.03; for (int c = 0; c < 3; c++) flashCol[pt * 3 + c] = rnd.Next(0, 1024); }
+                        int w = PpiCapture.TestBatch(read, pick);
+                        now += (w + 0.15) / 1000.0;
+                        if (PpiCapture.TakeMotion(34, PpiCapture.MotionWindowReads, out mr, out ml, out mrv, out me)) step = PpiCapture.MotionStep(mr, me);
+                    }
+                    PpiCapture.TestSetGameMode(false);
+                    PpiCapture.AutoSettleMs = keepAuto;
+                    PpiCapture.Clock = () => DateTime.UtcNow;
+                    return step;
+                };
+                Check(sim(0, 0.5, 11) == 0, "clean game at 34 ms: no raise", "");
+                Check(sim(0, 4.0, 13) == 0, "many real game flashes (4/s), no early reads: no raise", "");
+                int s1 = sim(0.01, 0.5, 12);
+                Check(s1 >= 1, "1 % early reads at 34 ms (e.g. a game the TV handles differently): raised", "step " + s1);
+            }
+
+            Console.WriteLine("[12f] Colour Areas (Detailed / Grouped / Dominant)");
+            {
+                Func<int[][], ZoneColors> mk = cols => { var z = new ZoneColors(cols.Length); for (int i = 0; i < cols.Length; i++) { z.R[i] = (byte)cols[i][0]; z.G[i] = (byte)cols[i][1]; z.B[i] = (byte)cols[i][2]; } return z; };
+                var rnd = new Random(3);
+                var src = new int[40][];
+                for (int i = 0; i < 40; i++) src[i] = new[] { rnd.Next(256), rnd.Next(256), rnd.Next(256) };
+                var z0 = mk(src); var ca = new ColourAreas(); ca.Apply(z0, 0);
+                bool same = true; for (int i = 0; i < 40; i++) same &= z0.R[i] == src[i][0] && z0.G[i] == src[i][1] && z0.B[i] == src[i][2];
+                Check(same, "Detailed leaves every zone exactly as it was", "");
+                // 10 blue-ish zones, then 10 orange-ish with one stray white zone in the middle, then dark
+                var cols = new int[30][];
+                for (int i = 0; i < 10; i++) cols[i] = new[] { 20, 40 + i, 200 + (i % 3) };
+                for (int i = 10; i < 20; i++) cols[i] = new[] { 230 - (i % 3), 120, 20 };
+                cols[15] = new[] { 250, 250, 250 };
+                for (int i = 20; i < 30; i++) cols[i] = new[] { 5, 5, 5 };
+                var z1 = mk(cols); new ColourAreas().Apply(z1, 1);
+                Check(z1.R[15] < 240 && z1.B[15] < 60, "Grouped: a stray zone takes its neighbours' colour", z1.R[15] + "," + z1.G[15] + "," + z1.B[15]);
+                Check(z1.B[9] > 150 && z1.R[10] > 200, "Grouped: the strong blue/orange edge stays", z1.B[9] + " / " + z1.R[10]);
+                Check(z1.G[1] == z1.G[2] && z1.B[1] == z1.B[2], "Grouped: similar neighbours become one block", "");
+                // Dominant: a block with 3 red zones and 2 grey ones shows red
+                var dc = new int[20][];
+                for (int i = 0; i < 20; i++) dc[i] = new[] { 90, 90, 90 };
+                dc[0] = dc[1] = dc[2] = new[] { 220, 30, 30 };
+                var z2 = mk(dc); new ColourAreas().Apply(z2, 2);
+                Check(z2.R[3] > 180 && z2.G[3] < 60, "Dominant: the block shows its strongest colour", z2.R[3] + "," + z2.G[3] + "," + z2.B[3]);
+            }
+
+
+            {
+                int[] b;
+                int[] top = { 18, 21, 141, 139, 400, 420, 410, 430 }, bot = { 17, 60, 63, 19, 19, 20, 358, 272 }, side = { 300, 300, 300, 300, 300, 300, 300, 300 };
+                var k = PpiCapture.EvalBars(new[] { top, bot, side, side }, true, true, out b);
+                Check(!(k[0] && b[0] > 0) && !(k[1] && b[1] > 0), "game mode: PS5 probe (one-sided top jump) gives no letterbox", b[0] + "/" + b[1]);
+                k = PpiCapture.EvalBars(new[] { top, bot, side, side }, true, false, out b);
+                Check(k[1] && b[1] == b[0], "film mode still mirrors the clear side", b[0] + "/" + b[1]);
+            }
+
+            Check(PpiCapture.ShouldResetBars(false, false, "other app (org.tizen.primevideo)", "hdmi/tv (org.tizen.tv-viewer)"), "Prime -> PS5 (foreground changed, no plane picture) resets the bars", "");
+            Check(!PpiCapture.ShouldResetBars(false, false, "other app (org.tizen.primevideo)", "other app (org.tizen.primevideo)"), "same app (film resumes after its menu) keeps the bars", "");
+            Check(PpiCapture.ShouldResetBars(true, false, null, null), "plane picture without the bars resets", "");
+            Check(!PpiCapture.ShouldResetBars(true, true, null, null), "plane picture confirming the bars (pause) keeps them", "");
+            Check(!PpiCapture.ShouldResetBars(false, false, "hdmi/tv (x)", "error: X"), "a failed foreground read changes nothing", "");
+
+            Console.WriteLine("[12d] Streaming glide: fast on real changes, calm on flicker (Balanced, 25 updates/s)");
+            {
+                double slowA = 0.09, fastA = 0.22, cut = 55, topA = 0.45;
+                // a) real cut dark -> bright, with +-6 measurement noise
+                var g = new Glide { FixedClock = true };
+                var raw = new ZoneColors(1); var o = new ZoneColors(1);
+                var rnd = new Random(7);
+                Action<int> set = v => { byte b = (byte)Math.Max(0, Math.Min(255, v)); raw.R[0] = b; raw.G[0] = b; raw.B[0] = b; };
+                set(20); o.R[0] = o.G[0] = o.B[0] = 20;
+                for (int t = 0; t < 10; t++) { set(20 + rnd.Next(-6, 7)); g.Update(raw, o, slowA, fastA, cut, 0, topA); }
+                int steps = 0;
+                for (; steps < 100; steps++) { set(220 + rnd.Next(-6, 7)); g.Update(raw, o, slowA, fastA, cut, 0, topA); if (o.R[0] >= 200) break; }
+                double sec = (steps + 1) * 0.04;
+                Check(sec <= 0.40, "a real cut reaches 90 % quickly", sec.ToString("0.00") + " s");
+                // b) flickering picture (bright/dark every reading) must not be followed at full speed
+                var g2 = new Glide { FixedClock = true };
+                set(90); o.R[0] = o.G[0] = o.B[0] = 90;
+                int lo = 255, hi = 0;
+                for (int t = 0; t < 100; t++)
+                {
+                    set(t % 2 == 0 ? 160 : 30);
+                    g2.Update(raw, o, slowA, fastA, cut, 0, topA);
+                    if (t >= 50) { lo = Math.Min(lo, o.R[0]); hi = Math.Max(hi, o.R[0]); }
+                }
+                Check(hi - lo <= 32, "a picture flickering every reading stays calm", "swing " + (hi - lo));
+                // c) still picture with +-12 noise after a cut: settles back to the slow speed
+                var g3 = new Glide { FixedClock = true };
+                set(20); o.R[0] = o.G[0] = o.B[0] = 20;
+                for (int t = 0; t < 50; t++) { set(220); g3.Update(raw, o, slowA, fastA, cut, 0, topA); }
+                lo = 255; hi = 0;
+                for (int t = 0; t < 100; t++)
+                {
+                    set(220 + rnd.Next(-12, 13));
+                    g3.Update(raw, o, slowA, fastA, cut, 0, topA);
+                    if (t >= 20) { lo = Math.Min(lo, o.R[0]); hi = Math.Max(hi, o.R[0]); }
+                }
+                Check(hi - lo <= 8, "noise after a cut does not keep the fast speed", "swing " + (hi - lo));
+            }
+
+            Console.WriteLine("[12c] Streaming black-bar edges (Star Trek on Netflix, S90H)");
+            {
+                int[] b;
+                int[] top = { 15, 13, 12, 26, 509, 457, 499, 543 }, bottom = { 74, 25, 22, 21, 29, 34, 73, 63 };
+                int[] dimSide = { 30, 40, 45, 50, 52, 55, 58, 60 };
+                var k = PpiCapture.EvalBars(new[] { top, bottom, dimSide, dimSide }, true, out b);
+                Check(k[0] && b[0] == 4, "top bar found by its jump (26 -> 509): 4 cells = 12.5 %", b[0].ToString());
+                Check(k[1] && b[1] == 4, "unclear bottom takes the top bar (nothing bright inside it)", k[1] + " " + b[1]);
+                Check(!k[2] && !k[3], "dim sides are not cropped", "");
+                int[] lit = { 300, 310, 320, 330, 340, 350, 360, 370 };
+                k = PpiCapture.EvalBars(new[] { top, lit, lit, lit }, true, out b);
+                Check(k[1] && b[1] == 0 && k[2] && b[2] == 0, "a bright outer cell means no bar on that side", "");
+                k = PpiCapture.EvalBars(new[] { top, bottom, dimSide, dimSide }, false, out b);
+                Check(k[0] && !k[1], "dark centre: no mirroring", "");
+                int[] pill = { 5, 6, 7, 400, 410, 420, 430, 440 };
+                k = PpiCapture.EvalBars(new[] { lit, lit, pill, pill }, true, out b);
+                Check(k[2] && k[3] && b[2] == 3 && b[3] == 3, "4:3 pillarbox: both sides with the same jump", "");
+                k = PpiCapture.EvalBars(new[] { lit, lit, pill, dimSide }, true, out b);
+                Check(!k[2] && !k[3], "one-sided side bar is not believed", "");
+                int[] topSub = { 16, 13, 247, 10, 504, 470, 480, 490 };
+                k = PpiCapture.EvalBars(new[] { topSub, bottom, dimSide, dimSide }, true, out b);
+                Check(k[0] && b[0] == 4, "a lit cell between black cells (subtitle in the bar) is skipped", b[0].ToString());
+            }
+
+            Console.WriteLine();
             Console.WriteLine("[13] Samsung RGB-measure API discovery");
             {
                 string report;
@@ -686,6 +903,21 @@ namespace DecoderSelfTest
                         }
                     foreach (var kv in presetWas) m.SetString(m.Find(kv.Key), kv.Value);
                     Check(togglesOk, "every toggle switches both off and on", bad);
+                    {
+                        string[] mustStay = { "outputEnabled", "captureBackend", "wledIp", "ledCount", "wledPort", "ledsTop", "ledsRight",
+                            "ledsBottom", "ledsLeft", "mapOffset", "mapReverse", "colourPreset", "adaptiveGamma", "gamma", "saturation",
+                            "yellowFix", "whiteR", "whiteG", "whiteB", "videoPreset", "alpha", "spatial", "black", "videoCalm", "videoCut",
+                            "hdr", "staleMs", "bandFrac", "bars", "targetFps", "ppiPreset", "ppiAlpha", "ppiDespike", "ppiDeadband",
+                            "ppiPunch", "ppiCutAlpha", "ppiAlphaCut", "ppiFocusMotion", "ppiBars", "ppiDarkDetail", "ppiSettleMs",
+                            "ppiSaturation", "ppiSpatial", "ppiZones", SettingsModel.TestKey, SettingsModel.SmoothTestKey };
+                        string missing = "";
+                        foreach (string k in mustStay) if (m.Find(k) == null) missing += k + " ";
+                        Check(missing.Length == 0, "redesigned pages still hold every stored setting", missing);
+                        var adv = m.Find(SettingsModel.AdvancedKey);
+                        Check(!m.IsVisible(m.Find("ppiAlpha")) && m.SetToggle(adv, true) && m.IsVisible(m.Find("ppiAlpha")) &&
+                              m.SetToggle(adv, false) && m.IsVisible(m.Find("ppiPreset")),
+                              "advanced values hidden until Show Advanced Settings is on", "");
+                    }
                     {
                         string legacyDir = Path.Combine(Path.GetTempPath(), "amb-legacy-" + Guid.NewGuid().ToString("N"));
                         Directory.CreateDirectory(legacyDir);

@@ -29,6 +29,8 @@
     <Compile Include="../TizenAmbilightZen/src/PowerState.cs" />
     <Compile Include="../TizenAmbilightZen/src/RgbMeasureApi.cs" />
     <Compile Include="../TizenAmbilightZen/src/PpiCapture.cs" />
+    <Compile Include="../TizenAmbilightZen/src/Glide.cs" />
+    <Compile Include="../TizenAmbilightZen/src/ColourAreas.cs" />
     <Compile Include="../TizenAmbilightZen/src/UserSettings.cs" />
     <Compile Include="../TizenAmbilightZen.Settings/src/SettingsModel.cs" />
   </ItemGroup>

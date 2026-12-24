@@ -4,6 +4,64 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [Unreleased] (planned as 1.3.0)
+
+Field-tested on a 2025 Samsung S90H with Netflix, Prime Video and a PS5. Background and measurements:
+[docs/findings-s90h.md](docs/findings-s90h.md).
+
+### Added
+- **Settings app redesign:** pages *Ambilight*, *LED Strip*, *Colours*, *HDMI / PS5*, *Streaming*,
+  *Tests*, *More*. The same *Style* choice (Calm / Balanced / Lively / Responsive / Custom) for HDMI /
+  PS5 and streaming (HDMI gains *Responsive*); details under *Show Advanced Settings*. The *Profiles*
+  page is gone. All keys are unchanged, so stored values keep working.
+- **Auto Measure Wait** (*Measure Wait* = Auto, the new default): starts at the TV-reported settle time
+  and only goes shorter after an on-TV test on a still picture passes. Running checks add 1 ms on early
+  reads and 2 ms when in doubt, and never lower it again. The value is stored per firmware. A
+  *Test Measure Wait* button runs the test on a black and white test picture.
+- **Re-read of suspicious sampler values:** a value that jumps far or matches the slot's previous spot is
+  read again at the full settle time, and early reads are dropped instead of shown.
+- **Game Mode on the sampler** (TVs that withhold the picture in Game Mode, such as the S90H with a
+  PS5): detected from the TV's low-input-lag flag. It uses 10 points, Focus on Motion and the HDMI / PS5 Style, colour
+  and Colour Areas.
+- **Game Mode Measure Wait** (`ppiGameSettleMs`, HDMI / PS5 page, default Auto): Auto uses the value
+  measured for the TV model (S90H: 34 ms, measured with a known test video at 60 Hz and in a 120 Hz game) and a safe 40 ms on
+  every other TV; a motion check adds 1-2 ms on early reads while playing.
+- **Single-point flash filter:** a lone big jump is held until the point's next reading or a neighbour
+  confirms it. In Game Mode the point is measured again in the next batch.
+- **Streaming black bars** (*Detect Black Bars*, `ppiBars`, default on): finds the edge by its jump,
+  handles HDR bars that are not exactly black, and works in dark scenes. Bars are reset when another app
+  takes over or Game Mode starts. A paused film on the plane keeps the bars the sampler found.
+- **Light in App Menus** (`ppiNotReadyFallback`, default off): the strip fades out (`menuFadeMs`, 0.5 s)
+  about 1.5 s after an app menu appears (1.0 s after an app change), and a picture right after a menu must last 4 s before
+  it lights the strip. On keeps menus lit.
+- **Colour Areas** (`colourAreas` / `ppiColourAreas`, default *Detailed*) for HDMI / PS5, and Detailed /
+  Grouped for streaming: *Grouped* lights neighbouring areas with similar colours as one calm block and
+  keeps strong colour edges; *Dominant* (HDMI only, acts as Grouped in Game Mode on the sampler) shows
+  each block's strongest colour instead of the average.
+- **Focus on Motion** (`ppiFocusMotion`, streaming, default off; always on in Game Mode): one of the two
+  measuring slots follows the spot that changes most, so moving edges are measured several times as
+  often and calm spots half as often.
+- **Dark Detail** (`ppiDarkDetail`, default off; streaming and Game Mode on the sampler): in dark areas
+  each point also measures two spots beside it and shows the average, so faint lights in star fields and
+  night skies glow steadily instead of being missed. Same number of readings; dark areas react about
+  half a second slower.
+- Telemetry (only with `probeEndpoint` set): sampler engage mode, plane return-code history, foreground
+  app, Auto Measure Wait state, per-batch timing, flash counters.
+
+### Changed
+- The streaming *Measure Wait* (`ppiSettleMs`, token `psleep`) no longer applies in Game Mode, which has
+  its own setting.
+- Per-zone glide on the sampler speeds up only after two agreeing readings and slows again on a change
+  of direction or near the target.
+- The bar probe runs in small batches between normal readings, so the strip no longer freezes for about
+  a second every few seconds.
+- The *Streaming* test patterns measure like the real sampler (Sampler Points, two at a time,
+  interpolated round the ring) instead of holding the picture for 0.5 s.
+- Help texts say which settings also apply in Game Mode.
+
+### Removed
+- The *Profiles* page of the Settings app (values a profile once wrote stay as they are).
+
 ## [1.2.4] - 2026-12-21
 
 ### Added

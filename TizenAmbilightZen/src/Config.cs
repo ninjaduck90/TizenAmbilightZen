@@ -44,6 +44,10 @@ namespace TizenAmbilight
             public double VideoCut;     // per-zone change that counts as new on the full picture
             // ---- letterbox / pillarbox handling ----
             public bool Bars;           // master switch for black-bar detection
+            // the sampler's glide values for HDMI in game mode (PS5): taken from the HDMI / PS5 Style
+            public double GameAlpha, GameAlphaCut, GameCutAlpha; public int GameDeadband; public bool GameDespike;
+            public int ColourAreas;     // HDMI / PS5: 0 Detailed, 1 Grouped, 2 Dominant (see ColourAreas.cs)
+            public int PpiColourAreas;  // streaming: 0 Detailed, 1 Grouped
             public bool BarRows;        // also test ROWS (letterbox); see the ReadConfig note
             public int BarThresh;       // a row/column is bar if >=90% of it is below this
             public int BarHold;         // frames a new bar size must persist before being adopted
@@ -91,6 +95,10 @@ namespace TizenAmbilight
             // explicit zones per edge (walk order); all 0 = proportional split (see ZoneLayout.EdgeOverride)
             public int EdgeTop, EdgeRight, EdgeBottom, EdgeLeft;
             public int PpiZones;
+            public int PpiSettleMs;     // sampler settle time; -1 = what the TV reports (also 0 from the settings app)
+            public bool PpiFocusMotion; // one of the two slots goes to the point that changes most (PpiCapture)
+            public int MenuFadeMs;             // fade-out when a film ends in an app menu (0 = hard off)
+            public bool PpiNotReadyFallback;   // long rc=-1 right after video frames = protected video (seen on a 2025 S90H)
             public bool TestPattern;    // send the 4-edge colour test instead of the ambilight
             public int CompressType;
             public int JpegQuality;
@@ -314,7 +322,7 @@ namespace TizenAmbilight
             var changed = new List<string>();
             if (prev == null) return changed;
             VideoPlaneCapture.HdrPeakNits = peak;
-            PpiCapture.SleepOverrideMs = settle;
+            if (prev.PpiSettleMs == next.PpiSettleMs) PpiCapture.SleepOverrideMs = settle;   // a live psleep token survives
             if (prev.PpiZones == next.PpiZones) PpiCapture.PzRequested = pz;
             foreach (var f in typeof(Config).GetFields())
             {
@@ -424,17 +432,29 @@ namespace TizenAmbilight
                 case 4: c.PpiAlpha = 0.16; c.PpiAlphaCut = 35; c.PpiCutAlpha = 0.45; c.PpiDeadband = 2; break; // responsive
             }
             if (c.PpiPreset > 0) { c.PpiDespike = c.PpiPreset < 4; c.PpiPunch = false; }
+            // HDMI in game mode runs on the sampler too (the TV withholds the picture), but it is the PS5: it
+            // follows the HDMI / PS5 Style (Calm..Responsive = the same four sampler styles), Custom = streaming's
+            int vp = Math.Max(0, Math.Min(4, PrefInt("videoPreset", 0)));
+            c.GameAlpha = c.PpiAlpha; c.GameAlphaCut = c.PpiAlphaCut; c.GameCutAlpha = c.PpiCutAlpha; c.GameDeadband = c.PpiDeadband; c.GameDespike = c.PpiDespike;
+            switch (vp)
+            {
+                case 1: c.GameAlpha = 0.07; c.GameAlphaCut = 70; c.GameCutAlpha = 0.15; c.GameDeadband = 6; c.GameDespike = true; break;
+                case 2: c.GameAlpha = 0.09; c.GameAlphaCut = 55; c.GameCutAlpha = 0.22; c.GameDeadband = 5; c.GameDespike = true; break;
+                case 3: c.GameAlpha = 0.12; c.GameAlphaCut = 45; c.GameCutAlpha = 0.30; c.GameDeadband = 3; c.GameDespike = true; break;
+                case 4: c.GameAlpha = 0.16; c.GameAlphaCut = 35; c.GameCutAlpha = 0.45; c.GameDeadband = 2; c.GameDespike = false; break;
+            }
             c.VideoGlide = PrefInt("videoGlide", 1) != 0;
             c.PpiGlide = PrefInt("ppiGlide", 1) != 0;
             c.VideoCalm = Math.Max(0, Math.Min(40, PrefInt("videoCalm", 3)));
             c.VideoCut = Math.Max(0, Math.Min(255, PrefDouble("videoCut", 40)));
-            c.VideoPreset = Math.Max(0, Math.Min(3, PrefInt("videoPreset", 0)));
+            c.VideoPreset = Math.Max(0, Math.Min(4, PrefInt("videoPreset", 0)));
             switch (c.VideoPreset)
             {
                 // AlphaFast is the glide speed for a zone that changes by more than VideoCut (per zone)
                 case 1: c.Alpha = 0.12; c.AlphaCut = 28; c.AlphaFast = 0.25; c.VideoCut = 70; c.VideoCalm = 5; break; // film (punch off below)
                 case 2: c.Alpha = 0.18; c.AlphaCut = 24; c.AlphaFast = 0.35; c.VideoCut = 55; c.VideoCalm = 4; break; // standard (punch off below)
-                case 3: c.Alpha = 0.30; c.AlphaCut = 18; c.AlphaFast = 0.50; c.VideoCut = 40; c.VideoCalm = 3; break; // gaming
+                case 3: c.Alpha = 0.30; c.AlphaCut = 18; c.AlphaFast = 0.50; c.VideoCut = 40; c.VideoCalm = 3; break; // lively (was "gaming")
+                case 4: c.Alpha = 0.45; c.AlphaCut = 14; c.AlphaFast = 0.65; c.VideoCut = 30; c.VideoCalm = 2; break; // responsive
             }
             // 0.50 because the blur is applied once per frame to an output copy. It used to be applied
             // in place to the EMA state, so it compounded frame over frame and a smaller number gave
@@ -539,7 +559,23 @@ namespace TizenAmbilight
             // ppiSettleMs: -1 = the settle time the TV reports (default); >=0 overrides it.
             c.PpiZones = Math.Max(4, Math.Min(73, PrefInt("ppiZones", 24)));
             PpiCapture.PzRequested = c.PpiZones;
-            PpiCapture.SleepOverrideMs = Math.Max(-1, Math.Min(200, PrefInt("ppiSettleMs", -1)));
+            // 0 from the settings app means "the TV's value": a zero wait only ever returns stale reads
+            c.PpiSettleMs = Math.Max(-1, Math.Min(200, PrefInt("ppiSettleMs", -1)));
+            if (c.PpiSettleMs == 0) c.PpiSettleMs = -1;
+            PpiCapture.SleepOverrideMs = c.PpiSettleMs;
+            c.PpiFocusMotion = PrefInt("ppiFocusMotion", 0) != 0;
+            PpiCapture.FocusMotion = c.PpiFocusMotion;
+            // Settings: "Light in App Menus". On the S90H rc=-1 = an app's menu (Netflix browse), rc=-4 = the
+            // film itself. Off (default, as in v1.2.4): no light in app menus.
+            c.PpiNotReadyFallback = PrefInt("ppiNotReadyFallback", 0) != 0;
+            c.MenuFadeMs = Math.Max(0, Math.Min(1000, PrefInt("menuFadeMs", 500)));   // blocks the render loop meanwhile
+            // Game Mode Measure Wait (settings app): 0 = Auto, else a fixed wait in game mode
+            int gm = PrefInt("ppiGameSettleMs", 0);
+            PpiCapture.GameManualMs = gm >= 10 && gm <= 60 ? gm : 0;
+            PpiCapture.BarsEnabled = PrefInt("ppiBars", 1) != 0;
+            c.ColourAreas = Math.Max(0, Math.Min(2, PrefInt("colourAreas", 0)));
+            c.PpiColourAreas = Math.Max(0, Math.Min(1, PrefInt("ppiColourAreas", 0)));   // too few points for Dominant
+            PpiCapture.DarkDetail = PrefInt("ppiDarkDetail", 0) != 0;   // Settings: Dark Detail   // streaming black-bar detection (Settings: Detect Black Bars)
             c.RequestWidth = PrefInt("requestWidth", CaptureApi.RequestWidth);
             if (c.RequestWidth < 16) c.RequestWidth = 16;
             if (c.RequestWidth > 3840) c.RequestWidth = 3840;

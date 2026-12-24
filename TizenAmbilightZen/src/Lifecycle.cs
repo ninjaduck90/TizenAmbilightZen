@@ -181,6 +181,35 @@ namespace TizenAmbilight
             }
         }
 
+        static byte[] _lastPayload;
+
+        /// <summary>Fades the last sent colours to black over cfg.MenuFadeMs, then holds the black
+        /// (used when a film ends in an app menu: v1.3.0 test builds went hard off there). menuFadeMs 0 =
+        /// the hard off of before. Blocks the render loop for the fade only; there is no picture meanwhile.</summary>
+        static void FadeOut(Config cfg, string why)
+        {
+            if (!CanSend(cfg)) return;
+            byte[] last = _lastPayload;
+            int ms = cfg.MenuFadeMs;
+            if (last != null && ms > 0 && last.Length > 2)
+            {
+                const int stepMs = 40;
+                int steps = Math.Max(1, ms / stepMs);
+                var p = new byte[last.Length];
+                p[0] = last[0]; p[1] = last[1];
+                for (int s = steps - 1; s >= 1; s--)
+                {
+                    double f = s / (double)steps;
+                    f = f * f;                                     // eases out: looks even to the eye
+                    for (int i = 2; i < last.Length; i++) p[i] = (byte)(last[i] * f + 0.5);
+                    WledOutput.Send(cfg.WledIp, cfg.WledPort, p);
+                    System.Threading.Thread.Sleep(stepMs);
+                }
+            }
+            _lastBlackoutUtc = DateTime.MinValue;
+            HoldBlackout(cfg, why);
+        }
+
         /// <summary>Blank once the picture has been gone for BlankAfterNoFrameMs. Idempotent: it fires
         /// exactly once per stall and re-arms automatically when frames return.</summary>
         static void MaybeBlackout(Config cfg, Stats st)
