@@ -1121,7 +1121,7 @@ namespace DecoderSelfTest
                             }
                         }
                     }
-                    catch (IOException) { }
+                    catch (Exception e) when (e is IOException || e is ObjectDisposedException) { }   // Drop() closes it under us
             }
 
             public void Tell(string topic, string text, bool retained = false)
@@ -1208,7 +1208,7 @@ namespace DecoderSelfTest
                     br.Tell(root + "set/bars", new string('0', 5000));          // too long, read past
                     br.Tell(root + "set/yellowFix", "0.2"); br.Tell(root + "set/yellowFix", "0.35");
                     br.Tell(root + "set/colourPreset", "Vivid");
-                    Check(Soon(() => stored("colourPreset") == "2") && stored("yellowFix") == "0.35", "mqtt: values are stored, the newest wins", "");
+                    Check(Soon(() => stored("colourPreset") == "2" && stored("yellowFix") == "0.35"), "mqtt: values are stored, the newest wins", "");
                     Check(stored("webPanel") == null && stored("webPin") == null && stored("wledIp") == null && stored("apiEnabled") == null && stored("gamma") == null && stored("hdr") == null &&
                           stored("bars") == null && stored("mqttEnabled") == "1" && !paused, "mqtt: access, wrong and retained values change nothing", "");
                     Check(Soon(() => { string x = br.Last(root + "state"); return x.Contains("\"colourPreset\":\"Vivid\"") && x.Contains("\"gamma\":1.3") && x.Contains("\"dim\":[\"adaptiveGamma\""); }),
