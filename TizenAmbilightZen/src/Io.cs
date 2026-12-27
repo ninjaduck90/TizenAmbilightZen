@@ -22,7 +22,8 @@ namespace TizenAmbilight
         // ---- on-TV settings app (see UserSettings) ----
         const int SettingsPollMs = 1000;
         static int _settingsDirty;              // 1 = settings.json changed; render loop re-applies it
-        static volatile string _uiHeartbeat;    // fresh heartbeat body, or null when the app is closed
+        static volatile string _uiHeartbeat;    // what the settings app or the web panel wants shown, or null
+        static volatile bool _uiAppOpen;        // the settings app is open: only then status.json is written
         static string _appliedCtrl;
         static int _dumpRequested;      // control token: dump the next captured frame for inspection
         static volatile bool _powerOff;
@@ -291,8 +292,12 @@ namespace TizenAmbilight
                         swSettings.Restart();
                         string sig = SettingsSignature();
                         if (sig != settingsSig) { settingsSig = sig; Interlocked.Exchange(ref _settingsDirty, 1); }
-                        _uiHeartbeat = UserSettings.ReadHeartbeat(HeartbeatPath, DateTime.UtcNow);
+                        string beat = UserSettings.ReadHeartbeat(HeartbeatPath, DateTime.UtcNow);
+                        _uiAppOpen = beat != null;
+                        if ((beat == null || beat == UserSettings.HeartbeatOpen) && _web != null) beat = _webSettings.Beat(DateTime.UtcNow) ?? beat;
+                        _uiHeartbeat = beat;
                         if (RestartRequested()) RestartForSettingsApp();
+                        WebPanelStep(cfg);
                     }
                     if (cfg.HasControl && swCtrl.ElapsedMilliseconds >= ControlPollMs)
                     {

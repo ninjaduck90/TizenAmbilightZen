@@ -12,7 +12,7 @@ one-person project with no support contract.
 
 ## Threat model — read this before deploying
 
-**This software is built for a trusted LAN and authenticates nothing.** That is a deliberate
+**This software is built for a trusted LAN and, apart from the web panel's PIN and the local API's token, authenticates nothing.** That is a deliberate
 trade-off, and it is the single most important thing to understand about it:
 
 | Surface | What it is | Who can reach it |
@@ -21,10 +21,28 @@ trade-off, and it is the single most important thing to understand about it:
 | WLED DRGB output | UDP :21324, **no authentication in the protocol** | anyone on the LAN can also send it, and WLED cannot tell senders apart |
 | Control channel (`<controlUrl>`) | HTTP GET of a plain-text token body | anyone who can reach the host |
 | Telemetry (`<probeEndpoint>/probe`) | unauthenticated HTTP POST of JSON | anyone who can reach the host |
+| Web panel (TCP 8790, **off by default**) | shows and changes the settings over plain HTTP, six-digit PIN | home network addresses only (private IPv4 ranges), and only while it is on |
+| Local API (TCP 8790, **off by default**) | switches and pauses the light, reads its status, over plain HTTP with a 128-bit random token | home network addresses only, and only while it is on |
 | TV local API (`127.0.0.1:8001`) | polled for power state | the app only (loopback) |
 
 Out of the box the app sends nothing anywhere: `wledIp`, `controlUrl` and `probeEndpoint` are empty
-until you set them, and the app never opens a listening socket on the TV.
+until you set them, and the app opens no listening socket on the TV unless you turn the web panel or the local API on.
+
+The web panel speaks plain HTTP: someone who can record traffic in your network can read the PIN. Use a
+PIN you use nowhere else, and never forward the port. The panel can also be reachable while the TV is in standby (seen on the S90H). The PIN is stored as text in `settings.json` on
+the TV and is never logged, sent with the telemetry or shown in the browser.
+
+Someone who gets in can change the light settings and nothing else: every value is checked on the TV
+against the same list and ranges as the Settings app, the WLED address must be in the home network, and
+the control and telemetry URLs, the port and the PIN cannot be changed there. Requests triggered by other
+web pages are refused (login cookie bound to this page, own request header, address checked). After five
+wrong PINs the login is locked for a minute, then longer; a device in your network can use that to keep
+you from logging in, not to get in.
+
+The local API ([docs/home-assistant.md](docs/home-assistant.md)) needs its token on every request, and the token opens
+nothing but switching, pausing and the status. It too can be read by someone recording the network; *New Token* in the
+Settings app replaces it. It is stored as text in `settings.json`, shown on the TV and to a logged-in web panel, and never logged
+or sent with the telemetry.
 
 Consequences you should accept knowingly:
 

@@ -380,6 +380,7 @@ namespace TizenAmbilight.Settings
                     break;
                 case ItemKind.Number: Open(new NumberPopup(_model, it, Changed)); break;
                 case ItemKind.Ip: Open(new IpPopup(_model, it, () => { Changed(); RestartService(); })); break;
+                case ItemKind.Pin: Open(new PinPopup(_model, it, Changed)); break;
                 case ItemKind.Choice: Open(new ChoicePopup(_model, it, Changed)); break;
                 case ItemKind.Action:
                     if (it.Key.StartsWith("_profile:", StringComparison.Ordinal))
@@ -409,6 +410,14 @@ namespace TizenAmbilight.Settings
                         Heartbeat();
                         break;
                     }
+                    if (it.Key == "_apiNewToken")
+                    {
+                        if (_model.GetToggle(_model.Find(SettingsModel.LocalApiKey)))
+                            Open(new ConfirmPopup("New Token",
+                                "The old token stops working at once. Home Assistant needs the new one.", "Make new",
+                                () => { _model.RenewApiToken(); Changed(); }));
+                        break;
+                    }
                     if (it.Key == "_restart")
                     {
                         RestartService();
@@ -417,8 +426,8 @@ namespace TizenAmbilight.Settings
                     }
                     if (it.Key == "_reset")
                         Open(new ConfirmPopup("Reset Settings",
-                            "Every setting changed here goes back to the value installed with the app. " +
-                            "The LED strip updates straight away.", "Reset", () => { _model.Reset(); Changed(); }));
+                            "Every setting changed here goes back to the value installed with the app, " +
+                            "and the Web Panel and the API are turned off. The LED strip updates straight away.", "Reset", () => { _model.Reset(); Changed(); }));
                     break;
             }
         }
@@ -453,6 +462,7 @@ namespace TizenAmbilight.Settings
         {
             Heartbeat();
             RelaunchIfDue();
+            _model.Sync();                  // changed in the web panel meanwhile
             // the service publishes defaults.json when it starts; pick it up if it was not there yet
             if (!_defaultsSeen && File.Exists(Path.Combine(_dataDir, UserSettings.DefaultsFileName)))
             {

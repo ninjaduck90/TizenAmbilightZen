@@ -354,6 +354,78 @@ namespace TizenAmbilight.Settings
         }
     }
 
+    /// <summary>PIN entry with the remote: one box per digit. OK stores, Back cancels.</summary>
+    sealed class PinPopup : Popup
+    {
+        readonly SettingsModel _m;
+        readonly SettingItem _it;
+        readonly Action _changed;
+        readonly int[] _dig = new int[UserSettings.PinLength];
+        readonly View[] _boxes = new View[UserSettings.PinLength];
+        readonly TextLabel[] _labels = new TextLabel[UserSettings.PinLength];
+        readonly TextLabel _error;
+        int _pos;
+        const float BoxW = 110, BoxH = 110, Gap = 30, BoxY = 140;
+
+        public PinPopup(SettingsModel m, SettingItem it, Action changed) : base(it.Title)
+        {
+            _m = m; _it = it; _changed = changed;
+            string cur = m.GetString(it);
+            if (UserSettings.IsPin(cur)) for (int i = 0; i < _dig.Length; i++) _dig[i] = cur[i] - '0';
+            float x0 = (W - (_dig.Length * BoxW + (_dig.Length - 1) * Gap)) / 2;
+            for (int i = 0; i < _dig.Length; i++)
+            {
+                _boxes[i] = Theme.Box(x0 + i * (BoxW + Gap), BoxY, BoxW, BoxH, 0x3A3C42, 14);
+                Panel.Add(_boxes[i]);
+                _labels[i] = Theme.Label("", 52, Theme.TextPrimary, 0, 0, BoxW, BoxH, HorizontalAlignment.Center);
+                _boxes[i].Add(_labels[i]);
+            }
+            _error = Theme.Label("", 26, Theme.Negative, 60, BoxY + BoxH + 40, W - 120, 44, HorizontalAlignment.Center);
+            Panel.Add(_error);
+            Hint("Up/Down: change     Left/Right: move     0-9: type     OK: save     Back: cancel");
+            Render();
+        }
+
+        void Render()
+        {
+            for (int i = 0; i < _dig.Length; i++)
+            {
+                bool f = i == _pos;
+                _boxes[i].BackgroundColor = Theme.Hex(f ? Theme.Focus : 0x3A3C42);
+                _labels[i].TextColor = Theme.Hex(f ? Theme.TextOnFocus : Theme.TextPrimary);
+                _labels[i].Text = _dig[i].ToString();
+            }
+        }
+
+        public override bool Key(string key)
+        {
+            int digit = KeyNames.Digit(key);
+            if (digit >= 0)
+            {
+                _dig[_pos] = digit;
+                if (_pos < _dig.Length - 1) _pos++;
+            }
+            switch (key)
+            {
+                case KeyNames.Left: if (_pos > 0) _pos--; break;
+                case KeyNames.Right: if (_pos < _dig.Length - 1) _pos++; break;
+                case KeyNames.Up: _dig[_pos] = (_dig[_pos] + 1) % 10; break;
+                case KeyNames.Down: _dig[_pos] = (_dig[_pos] + 9) % 10; break;
+                case KeyNames.Back: return false;
+                case KeyNames.Ok:
+                    if (!_m.SetString(_it, string.Concat(_dig)))
+                    {
+                        _error.Text = "Could not save: " + (_m.SaveError ?? "invalid PIN");
+                        return true;
+                    }
+                    _changed();
+                    return false;
+            }
+            Render();
+            return true;
+        }
+    }
+
     /// <summary>Option list, like the TV's own drop-down: Up/Down, OK selects, Back cancels.</summary>
     sealed class ChoicePopup : Popup
     {

@@ -58,6 +58,10 @@ picture. With the upstream build this looked restless on my TV:
 12. **Dark Detail** (streaming and Game Mode on the sampler, default off): in dark areas each point also
     measures two spots beside it and shows the average, so faint lights in star fields and night skies
     glow steadily instead of being missed. Dark areas then react about half a second slower.
+13. **Web Panel** (default off): all settings in the browser of a phone or PC in your home network, with a
+    PIN you set on the TV. Changes apply at once, and test patterns can be started from the phone.
+14. **Home Assistant** (default off): a small local API with its own token to switch or pause the light and read
+    its status, for example to share one strip with Hyperion. Guide: [docs/home-assistant.md](docs/home-assistant.md).
 
 What every style and setting does: **[Settings guide](docs/settings-guide.md)**. What we measured on
 the TV and why the sampler works the way it does: **[Field findings](docs/findings-s90h.md)**.
@@ -65,6 +69,11 @@ the TV and why the sampler works the way it does: **[Field findings](docs/findin
 Everything is adjustable on the TV in the **TizenAmbilightZen Settings** app, with one page each for
 *HDMI / PS5*, *Streaming* and *Colours*. The full-picture path (YouTube, Jellyfin, games, live TV) can use the same
 glide.
+
+To use the **Web Panel**, open *Web Panel* in the Settings app, turn it on, and type the address shown there
+into a browser. The connection is not encrypted, so keep it in your home network: never forward the port
+in your router, and use a PIN you use nowhere else. Details: [Settings guide](docs/settings-guide.md#web-panel-page)
+and [SECURITY.md](SECURITY.md).
 
 ## Install
 
@@ -95,7 +104,7 @@ TizenAmbilightZen has its own package ids (`dev.ninjaduck90.TizenAmbilightZen` a
 original TizenAmbilight is installed, uninstall it and its Ambilight Settings app first**; otherwise
 both services would drive the strip at the same time. Settings made in the old Settings app are not
 carried over unless you import them: install TizenAmbilightZen first, import on its first start
-(or later under *Support*), then uninstall the original.
+(or later under *More*), then uninstall the original.
 
 ## Tested on
 

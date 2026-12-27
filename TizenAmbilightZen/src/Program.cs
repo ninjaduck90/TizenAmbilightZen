@@ -74,7 +74,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ninjaduck90.TizenAmbilightZen";
         // The app version, shown in the Settings app and reported in telemetry. It MUST equal "v" + the
         // version in both tizen-manifest.xml files (CI checks this). Upstream used build ids up to "v8".
-        public const string Version = "v1.3.1";
+        public const string Version = "v1.4.0";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
@@ -100,6 +100,7 @@ namespace TizenAmbilight
         const int PowerPollCacheMs = 1000;    // re-probe the local API at most once per 1 s
                                               // (was 5000: the stale 5 s cache WAS the "~5 s stuck" delay)
         const int PowerPollTimeoutSec = 2;    // short: a stalled probe must not stall the loop
+        const int RestSleepMs = 250;          // switched off or paused from outside: how soon the light is back
         const int OffSleepMs = 500;           // panel off: short first sleep so RESUME is fast ...
         const int OffSleepIdleMs = 1000;      // ... then back off to this once standby looks settled. The black is
                                               // re-sent once per pass and lasts 4 s, so two lost packets are fine
@@ -383,6 +384,7 @@ namespace TizenAmbilight
             L("=== main loop start (output " + (cfg.OutputEnabled ? "ENABLED" : "DISABLED — statistics only") +
               ", request " + cfg.RequestWidth + "x" + cfg.RequestHeight + " compress_type=" + cfg.CompressType + ") ===");
 
+            _webStats = st;
             // Network I/O on its own thread from here on, started before the loop so the first power
             // decision lands almost immediately.
             var ioThread = new Thread(() => IoWorker(cfg));
@@ -448,6 +450,22 @@ namespace TizenAmbilight
                     {
                         powerIsOff = false;            // no answer yet: assume ON, never skip a screen
                         st.PowerState = "unknown->assume_on";
+                    }
+
+                    // ---- switched off or paused by the API: no packets, no measuring, also in standby ----
+                    if (Resting(cfg))
+                    {
+                        // As after standby, the plane decides again afterwards: a film is back in about a second,
+                        // an app menu stays dark.
+                        PpiCapture.Park();
+                        _wasPpi = false;
+                        _menuSinceUtc = DateTime.MinValue;
+                        if (!cfg.PpiNotReadyFallback) { _ppiAuto = false; _gate.ResetDrm(); }
+                        st.LastStatus = _apiPaused ? "paused by the API" : "switched off";
+                        MaybePost(cfg, captureDir, layout, smoothed, st);
+                        if (_stopping) return;
+                        Thread.Sleep(RestSleepMs);
+                        continue;
                     }
 
                     if (powerIsOff)

@@ -33,6 +33,10 @@
     <Compile Include="../TizenAmbilightZen/src/PlaneGate.cs" />
     <Compile Include="../TizenAmbilightZen/src/ColourAreas.cs" />
     <Compile Include="../TizenAmbilightZen/src/UserSettings.cs" />
+    <Compile Include="../TizenAmbilightZen/src/WebPanel.cs" />
+    <Compile Include="../TizenAmbilightZen/src/WebPages.cs" />
+    <Compile Include="../TizenAmbilightZen/src/WebApi.cs" />
+    <Compile Include="../TizenAmbilightZen/src/WebSettings.cs" />
     <Compile Include="../TizenAmbilightZen.Settings/src/SettingsModel.cs" />
   </ItemGroup>
 

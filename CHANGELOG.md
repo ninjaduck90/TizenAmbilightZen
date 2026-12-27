@@ -4,6 +4,22 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [1.4.0] - 2026-12-27
+
+### Added
+- **Web Panel** (Settings app, off by default): every page of the Settings app in the browser of a
+  phone or PC in the home network, behind a six-digit PIN that is set on the TV. Changes apply at once and
+  test patterns can be started from the phone. Off means no thread and no open port; on, it runs on its
+  own low-priority thread that the light never waits for. New keys `webPanel`, `webPin`, `webPort`.
+- **Local API for Home Assistant and scripts** (page *Home Assistant*, off by default): switch the
+  ambilight, pause it so that another source such as Hyperion can use the strip, and read its status. Behind its own
+  random token, which opens nothing else; works with or without the Web Panel. Guide with a
+  ready-made configuration: [docs/home-assistant.md](docs/home-assistant.md). New keys `apiEnabled`, `apiToken`.
+
+### Changed
+- *Ambilight* off now also stops measuring the picture; before, only the sending stopped (with telemetry on it keeps measuring).
+- The Settings app takes over values saved elsewhere while it is open, instead of writing its older ones back.
+
 ## [1.3.1] - 2026-12-24
 
 ### Fixed

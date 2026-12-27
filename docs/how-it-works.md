@@ -395,7 +395,7 @@ The two packages talk only through files in the service package's `shared/truste
 (`apps_rw/dev.ninjaduck90.TizenAmbilightZen/shared/trusted/`). Tizen lets every package signed with the
 same author certificate read and write it; Apps2Samsung signs both with the user's certificate. The
 settings app finds the directory through `ApplicationManager` (`SharedTrustedPath` of the service).
-There is no socket and no listener. On first start the service copies an older `settings.json` from
+They use no socket between them; the only listener is the one for the optional web panel and local API (`WebPanel.cs`, `WebApi.cs`, both off by default). On first start the service copies an older `settings.json` from
 its `data/` directory there, so values saved by the single-package build are kept.
 
 | file | written by | purpose |

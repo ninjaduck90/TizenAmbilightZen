@@ -817,7 +817,7 @@ namespace DecoderSelfTest
                     string ser = UserSettings.Serialize(vals);
                     Check(ser.IndexOf("alpha") < ser.IndexOf("bars") && ser.IndexOf("bars") < ser.IndexOf("wledIp"),
                           "keys written in sorted order", "");
-                    Check(!File.Exists(us + ".tmp"), "atomic write leaves no temp file", "");
+                    Check(Directory.GetFiles(data, "*.tmp").Length == 0, "atomic write leaves no temp file", "");
 
                     Check(UserSettings.IsIPv4("192.168.1.50") && UserSettings.IsIPv4("10.0.0.255"), "IPv4 accepted", "");
                     Check(!UserSettings.IsIPv4("256.1.1.1") && !UserSettings.IsIPv4("1.2.3") && !UserSettings.IsIPv4("01.2.3.4") &&
@@ -991,6 +991,8 @@ namespace DecoderSelfTest
                     try { Directory.Delete(tmp, true); } catch { }
                 }
             }
+            WebPanelTests();
+            WebApiTests();
             // ---- when the strip may light: menu, film, previews, gaps ----
             {
                 // GateRun: "rc:seconds" steps, asked every 0.1 s. Returns when the sampler was due and how long
@@ -1101,6 +1103,270 @@ namespace DecoderSelfTest
                 if (i >= json.Length) break;
             }
             return list;
+        }
+
+        // ---------------------------------------------------------------- web panel
+
+        /// <summary>One raw request; "" when the panel closed without an answer.</summary>
+        static string Http(int port, string request)
+        {
+            using (var c = new System.Net.Sockets.TcpClient())
+            {
+                c.Connect("127.0.0.1", port);
+                c.ReceiveTimeout = 5000;
+                var s = c.GetStream();
+                byte[] b = System.Text.Encoding.ASCII.GetBytes(request);
+                try
+                {
+                    s.Write(b, 0, b.Length);
+                    using (var r = new StreamReader(s)) return r.ReadToEnd();
+                }
+                catch (IOException) { return ""; }
+            }
+        }
+
+        static string Get(string path, string cookie, string host = "192.168.1.20:8790")
+        {
+            return "GET " + path + " HTTP/1.1\r\nHost: " + host + "\r\n" + (cookie != null ? "Cookie: a=b; " + cookie + "\r\n" : "") + "\r\n";
+        }
+
+        static string PostPin(string pin)
+        {
+            string body = "pin=" + pin;
+            return "POST /login HTTP/1.1\r\nHost: 192.168.1.20\r\nContent-Length: " + body.Length + "\r\n\r\n" + body;
+        }
+
+        static string CookieOf(string answer)
+        {
+            int i = answer.IndexOf("Set-Cookie: ", StringComparison.Ordinal);
+            return i < 0 ? null : answer.Substring(i + 12, answer.IndexOf(';', i) - i - 12);
+        }
+
+        static string Post(string path, string cookie, string body, string extra = "X-Panel: 1\r\n")
+        {
+            return "POST " + path + " HTTP/1.1\r\nHost: 192.168.1.20\r\n" + extra + (cookie != null ? "Cookie: " + cookie + "\r\n" : "") +
+                   "Content-Length: " + body.Length + "\r\n\r\n" + body;
+        }
+
+        /// <summary>The part of the web panel that changes settings.</summary>
+        static void WebWriteTests(int port, string cookie, WebSettings web, string dir, string file)
+        {
+            Func<string, string, string> set = (k, v) => Http(port, Post("/set", cookie, "key=" + k + "&value=" + Uri.EscapeDataString(v)));
+            Func<string, string> code = a => a.Length > 12 ? a.Substring(9, 3) : a;
+            string before = File.ReadAllText(file);
+            Check(code(Http(port, Post("/set", null, "key=gamma&value=2"))) == "401" && code(Http(port, Post("/set", "ambzen=00", "key=gamma&value=2"))) == "401" &&
+                  code(Http(port, Get("/values.json", null))) == "401" && code(Http(port, Get("/menu.json", null))) == "401",
+                  "web panel: nothing is shown or changed without a login", "");
+            Check(code(Http(port, Post("/set", cookie, "key=gamma&value=2", ""))) == "403", "web panel: a form sent by another web page is refused", "");
+            Check(code(Http(port, Get("/set?key=gamma&value=2", cookie))) == "404", "web panel: a link cannot change anything", "");
+            string bad = "";
+            foreach (string[] kv in new[] {
+                new[] { "gamma", "99" }, new[] { "gamma", "-1" }, new[] { "gamma", "NaN" }, new[] { "gamma", "1e400" }, new[] { "gamma", "" }, new[] { "gamma", "1,5" },
+                new[] { "hdr", "2" }, new[] { "hdr", "true" }, new[] { "videoPreset", "9" }, new[] { "captureBackend", "../x" }, new[] { "ledCount", "100000" },
+                new[] { "wledIp", "8.8.8.8" }, new[] { "wledIp", "127.0.0.1" }, new[] { "wledIp", "evil.example" }, new[] { "wledIp", "" }, new[] { "wledIp", "192.168.1.300" },
+                new[] { "webPin", "111111" }, new[] { "_restart", "1" }, new[] { "_status", "x" }, new[] { "_advanced", "1" },
+                new[] { "probeEndpoint", "http://8.8.8.8" }, new[] { "controlUrl", "http://8.8.8.8" }, new[] { "webPort", "80" }, new[] { "", "" } })
+                if (code(set(kv[0], kv[1])) != "400") bad += kv[0] + "=" + kv[1] + " ";
+            Check(bad.Length == 0 && File.ReadAllText(file) == before, "web panel: wrong values, unknown and internal keys are refused, the file stays as it was", bad);
+
+            string values = Http(port, Get("/values.json", cookie)), menu = Http(port, Get("/menu.json", cookie));
+            Check(!values.Contains("012345") && !menu.Contains("012345") && !Http(port, Get("/status.json", cookie)).Contains("012345"),
+                  "web panel: the PIN is never sent to the browser", "");
+            var m = new SettingsModel(dir, Path.Combine(dir, UserSettings.DefaultsFileName));
+            string missing = "";
+            foreach (var c in m.Categories)
+                foreach (var it in c.Items)
+                {
+                    if (it.Key == SettingsModel.AdvancedKey || it.Key == "_webInfo") continue;
+                    if (!menu.Contains("\"key\":\"" + it.Key + "\"")) missing += it.Key + " ";
+                    bool stored = it.Kind != ItemKind.Info && it.Kind != ItemKind.Action && it.Key != SettingsModel.WebPinKey;
+                    if (stored && !values.Contains("\"" + it.Key + "\":[")) missing += it.Key + "(value) ";
+                }
+            Check(missing.Length == 0, "web panel: every row of the Settings app is there", missing);
+
+            // the TV app is open with its own copy (m) while the browser saves, and the other way round
+            Check(code(set("staleMs", "3")) == "200" && code(set("wledIp", "192.168.1.77")) == "200", "web panel: values are saved", "");
+            m.SetToggle(m.Find("hdr"), false);
+            var f = UserSettings.Read(file);
+            Check((string)f["wledIp"] == "192.168.1.77" && (double)f["staleMs"] == 3000 && (double)f["hdr"] == 0,
+                  "web panel and TV app do not overwrite each other's changes", "");
+            Check(Http(port, Get("/values.json", cookie)).Contains("\"hdr\":[false"), "web panel: shows what was changed on the TV", "");
+            Check(m.Sync() == false && code(set("ledCount", "80")) == "200" && m.Sync() && m.GetNumber(m.Find("ledCount")) == 80, "TV app picks up a change from the browser", "");
+            File.WriteAllText(file, "{ broken");
+            Check(code(set("hdr", "1")) == "200" && (string)UserSettings.Read(file)["wledIp"] == "192.168.1.77", "web panel: a broken settings file does not lose the other values", "");
+
+            DateTime now = DateTime.UtcNow;
+            Check(web.Beat(now) == null, "web panel: no test pattern by itself", "");
+            set(SettingsModel.TestKey, "1"); string b1 = web.Beat(DateTime.UtcNow);
+            set(SettingsModel.SmoothTestKey, "3"); string b2 = web.Beat(DateTime.UtcNow);
+            Check(b1 == "test" && b2 == "smooth:3" && !File.ReadAllText(file).Contains("Test"), "web panel: test patterns, one at a time, never stored", b1 + " " + b2);
+            Check(web.Beat(DateTime.UtcNow.AddSeconds(7)) == null, "web panel: the test ends when the page is closed", "");
+            web.Status(DateTime.UtcNow.AddSeconds(20));
+            Check(web.Beat(DateTime.UtcNow.AddSeconds(20)) == null, "web panel: and does not come back when the page is opened again", "");
+
+            Check(code(set("_reset", "1")) == "200", "web panel: reset", "");
+            f = UserSettings.Read(file);
+            Check(f.Count == 2 && (string)f["webPin"] == "012345" && (double)f["webPanel"] == 1, "web panel: reset from the browser keeps only the panel and its PIN", f.Count.ToString());
+
+            string second = CookieOf(Http(port, PostPin("012345")));
+            Check(code(Http(port, Post("/logout", second, ""))) == "200" && code(Http(port, Get("/values.json", second))) == "401" &&
+                  code(Http(port, Get("/values.json", cookie))) == "200", "web panel: log out ends that session only", "");
+        }
+
+        static void WebPanelTests()
+        {
+            Check(UserSettings.IsPin("012345") && !UserSettings.IsPin("12345") && !UserSettings.IsPin("12345a") && !UserSettings.IsPin(null),
+                  "web panel: a PIN is six digits", "");
+            Func<string, bool> local = a => WebPanel.IsLocalNetwork(System.Net.IPAddress.Parse(a));
+            Check(local("192.168.1.5") && local("10.1.2.3") && local("172.16.0.1") && local("172.31.255.1") && local("169.254.1.1") &&
+                  !local("172.32.0.1") && !local("8.8.8.8") && !local("192.169.1.1"), "web panel: only home network addresses are served", "");
+
+            int asked = 0;
+            var log = new List<string>();
+            string wd = Path.Combine(Path.GetTempPath(), "amb-web-" + Guid.NewGuid().ToString("N")), wf = Path.Combine(wd, UserSettings.FileName);
+            UserSettings.Write(wf, new Dictionary<string, object> { { "webPanel", 1.0 }, { "webPin", "012345" }, { "wledIp", "192.168.1.9" } });
+            var web = new WebSettings(wd, Path.Combine(wd, UserSettings.DefaultsFileName), () => { asked++; return new Dictionary<string, object>
+                { { "version", "v9" }, { "wled_configured", true }, { "output_enabled", true }, { "power", "on" }, { "send_fps", 25.0 } }; });
+            WebPanel w = WebPanel.Start(0, "012345", web, x => { lock (log) log.Add(x); });
+            int port = w.Port;
+            string r = Http(port, Get("/", null));
+            Check(r.StartsWith("HTTP/1.1 200") && r.Contains("name=pin") && !r.Contains("menu.json"), "web panel: without login only the PIN page", "");
+            Check(Http(port, Get("/status.json", null)).StartsWith("HTTP/1.1 401") && asked == 0, "web panel: no status without login", "");
+            Check(Http(port, Get("/status.json", "ambzen=00")).StartsWith("HTTP/1.1 401") && asked == 0, "web panel: made-up session refused", "");
+            Check(Http(port, Get("/", null, "evil.example")).StartsWith("HTTP/1.1 403"), "web panel: foreign host name refused (DNS rebinding)", "");
+            Check(Http(port, Get("/settings.json", null)).StartsWith("HTTP/1.1 401"), "web panel: other paths say nothing without login", "");
+            Check(Http(port, "GARBAGE\r\n\r\n").StartsWith("HTTP/1.1 400"), "web panel: garbage request", "");
+            Check(Http(port, new string('x', 9000)) == "" && Http(port, "POST /login HTTP/1.1\r\nHost: 1.2.3.4\r\nContent-Length: -5\r\n\r\n") == "",
+                  "web panel: oversized or negative length dropped", "");
+            Check(CookieOf(Http(port, PostPin("999999"))) == null, "web panel: wrong PIN gives no session", "");
+            r = Http(port, PostPin("012345"));
+            string cookie = CookieOf(r);
+            Check(cookie != null && r.Contains("HttpOnly; SameSite=Strict"), "web panel: right PIN gives a session", "");
+            Check(Http(port, Get("/status.json", cookie)).Contains("Running, 25 updates") && asked == 1, "web panel: status after login", "");
+            Check(Http(port, Get("/", cookie)).Contains("menu.json"), "web panel: settings page after login", "");
+            WebWriteTests(port, cookie, web, wd, wf);
+
+            // a connection that says nothing must not block the next visitor for long
+            using (var idle = new System.Net.Sockets.TcpClient())
+            {
+                idle.Connect("127.0.0.1", port);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                bool ok = Http(port, Get("/", null)).StartsWith("HTTP/1.1 200");
+                Check(ok && sw.ElapsedMilliseconds < 2500, "web panel: a silent connection is dropped after about 1 s", sw.ElapsedMilliseconds + " ms");
+            }
+            for (int i = 0; i < 5; i++) Http(port, PostPin("999999"));
+            Check(Http(port, PostPin("012345")).StartsWith("HTTP/1.1 429"), "web panel: login locked after five wrong PINs, for the right one too", "");
+            Check(Http(port, Get("/status.json", cookie)).StartsWith("HTTP/1.1 200"), "web panel: the lock leaves open sessions alone", "");
+            lock (log) Check(log.Count == 1 && !log[0].Contains("012345"), "web panel: the log never holds the PIN", string.Join("|", log));
+
+            bool taken = false;
+            try { WebPanel.Start(port, "012345", web, x => { }).Stop(); } catch (System.Net.Sockets.SocketException) { taken = true; }
+            Check(taken, "web panel: a port in use is reported", "");
+            w.Stop();
+            bool closed = false;
+            for (int i = 0; i < 20 && !closed; i++)
+                try { using (var c = new System.Net.Sockets.TcpClient()) c.Connect("127.0.0.1", port); System.Threading.Thread.Sleep(50); }
+                catch (System.Net.Sockets.SocketException) { closed = true; }
+            Check(closed, "web panel: the port is closed after switching off", "");
+            try { w = WebPanel.Start(port, "111111", web, x => { }); w.Stop(); taken = false; } catch (Exception) { }
+            Check(!taken, "web panel: can be switched on again straight away", "");
+
+            try { Directory.Delete(wd, true); } catch { }
+
+            string dir = Path.Combine(Path.GetTempPath(), "amb-web-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var m = new SettingsModel(dir, Path.Combine(dir, UserSettings.DefaultsFileName));
+                SettingItem on = m.Find(SettingsModel.WebPanelKey), pin = m.Find(SettingsModel.WebPinKey);
+                Check(!m.GetToggle(on) && m.Format(pin) == "Not set", "web panel settings: off by default, no PIN", "");
+                m.SetToggle(on, true);
+                string first = m.GetString(pin);
+                Check(m.GetToggle(on) && UserSettings.IsPin(first), "web panel settings: switching on makes a PIN", "");
+                Check(m.SetString(pin, "004200") && !m.SetString(pin, "42"), "web panel settings: own PIN, wrong length refused", "");
+                m.SetToggle(on, false); m.SetToggle(on, true);
+                var again = new SettingsModel(dir, Path.Combine(dir, UserSettings.DefaultsFileName));
+                Check(again.GetString(again.Find(SettingsModel.WebPinKey)) == "004200" && again.GetToggle(again.Find(SettingsModel.WebPanelKey)),
+                      "web panel settings: PIN with leading zeros survives", again.GetString(again.Find(SettingsModel.WebPinKey)));
+            }
+            finally { ConfigFile.SetUser(null); try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        static string Api(int port, string method, string path, string token, string body = "", string host = "tv.local:8790")
+        {
+            return Http(port, method + " " + path + " HTTP/1.1\r\nHost: " + host + "\r\n" + (token != null ? "Authorization: " + token + "\r\n" : "") +
+                              "Content-Length: " + body.Length + "\r\n\r\n" + body);
+        }
+
+        static void WebApiTests()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "amb-api-" + Guid.NewGuid().ToString("N")), file = Path.Combine(dir, UserSettings.FileName);
+            WebPanel w = null;
+            try
+            {
+                var m = new SettingsModel(dir, Path.Combine(dir, UserSettings.DefaultsFileName));
+                SettingItem on = m.Find(SettingsModel.LocalApiKey);
+                Func<string> stored = () => { object v; return UserSettings.Read(file).TryGetValue("apiToken", out v) ? v as string : null; };
+                Check(!m.GetToggle(on) && stored() == null, "api: off by default, no token", "");
+                m.SetToggle(on, true);
+                string token = stored();
+                Check(UserSettings.IsToken(token) && token.Length == 32 && m.Format(m.Find("_apiToken")) == token, "api: switching on makes a token and shows it", "");
+                m.SetToggle(on, false); m.SetToggle(on, true);
+                Check(stored() == token, "api: the token survives off and on", "");
+                Check(!UserSettings.IsToken(null) && !UserSettings.IsToken("short") && !UserSettings.IsToken("0123456789abcde\"") && !UserSettings.IsToken(new string('a', 65)), "api: unusable tokens refused", "");
+
+                bool paused = false; var log = new List<string>();
+                Func<Dictionary<string, object>> status = () => new Dictionary<string, object> { { "version", "v9" }, { "wled_configured", true },
+                    { "output_enabled", true }, { "power", "unknown->assume_on" }, { "paused", paused }, { "send_fps", 25.0 }, { "backend", "video_plane" } };
+                var web = new WebSettings(dir, Path.Combine(dir, UserSettings.DefaultsFileName), status);
+                var api = new WebApi(token, web, status, p => paused = p, x => { lock (log) log.Add(x); });
+                w = WebPanel.Start(0, null, web, x => { }, api);
+                int port = w.Port; string ok = "Bearer " + token, a = "/api/ambilight", c = "/api/capture", s = "/api/status";
+                Func<string, string> code = r => r.Length > 12 ? r.Substring(9, 3) : r;
+
+                string all = "";
+                foreach (string t in new[] { null, "", "Bearer", "Bearer ", "Bearer " + token.Substring(1), "Bearer " + token + "0", token, "Basic " + token })
+                    all += code(Api(port, "GET", s, t)) + code(Api(port, "POST", a, t, "{\"enabled\":false}")) + code(Api(port, "POST", c, t, "{\"paused\":true}"));
+                Check(all.Replace("401", "") == "" && m.GetToggle(m.Find("outputEnabled")) && !paused, "api: nothing without the right token", all);
+
+                string r1 = Api(port, "GET", s, ok);
+                Check(code(r1) == "200" && r1.Contains("\"outputEnabled\":true") && r1.Contains("\"capturePaused\":false") && r1.Contains("\"wledConfigured\":true") &&
+                      r1.Contains("\"powerState\":\"unknown\"") && r1.Contains("\"version\":\"v9\"") && !r1.Contains(token), "api: status", r1);
+                r1 = Api(port, "POST", a, ok, "{\"enabled\": false}");
+                m.Sync();
+                Check(code(r1) == "200" && r1.Contains("\"outputEnabled\":false") && !m.GetToggle(m.Find("outputEnabled")), "api: off is stored and answered at once", r1);
+                DateTime before = File.GetLastWriteTimeUtc(file); System.Threading.Thread.Sleep(20);
+                Check(code(Api(port, "POST", a, ok, "{\"enabled\":false}")) == "200" && File.GetLastWriteTimeUtc(file) == before, "api: off again writes nothing", "");
+                Check(Api(port, "POST", a, "bearer " + token, "{\"enabled\":true}").Contains("\"outputEnabled\":true"), "api: on again", "");
+                string text = File.ReadAllText(file);
+                Check(Api(port, "POST", c, ok, "{\"paused\":true}").Contains("\"capturePaused\":true") && paused &&
+                      Api(port, "POST", c, ok, "{\"paused\":false}").Contains("\"capturePaused\":false") && !paused && File.ReadAllText(file) == text, "api: pause and resume, never stored", "");
+
+                all = "";
+                foreach (string b in new[] { "", "x", "[]", "{}", "{\"enabled\":1}", "{\"enabled\":\"false\"}", "{\"enabled\":null}", "{\"paused\":false}", "{\"enabled\":false", "enabled=false" })
+                    all += code(Api(port, "POST", a, ok, b));
+                Check(all.Replace("400", "") == "" && File.ReadAllText(file) == text, "api: wrong bodies refused", all);
+                Check(code(Api(port, "GET", a, ok)) == "405" && code(Api(port, "POST", s, ok)) == "405" && code(Api(port, "GET", "/api/x", ok)) == "404", "api: wrong method or address", "");
+                Check(code(Http(port, Get("/", null))) == "404" && code(Http(port, PostPin("012345"))) == "404" && code(Api(port, "GET", "/values.json", ok)) == "404",
+                      "api: with the panel off there is no page, no login and no settings", "");
+                lock (log) Check(log.Count == 5 && !string.Join("", log).Contains(token), "api: changes are logged, the token never", log.Count.ToString());
+                w.Stop();
+
+                w = WebPanel.Start(0, "012345", web, x => { }, api);
+                port = w.Port;
+                string cookie = CookieOf(Http(port, PostPin("012345")));
+                Check(code(Api(port, "GET", s, ok)) == "200" && code(Http(port, Get(s, cookie))) == "401" && code(Api(port, "GET", "/values.json", ok, "", "192.168.1.20")) == "401",
+                      "api: PIN and token open only their own part", "");
+                w.Stop();
+                w = WebPanel.Start(0, "012345", web, x => { });
+                Check(code(Api(w.Port, "GET", s, ok, "", "192.168.1.20")) == "401", "api: off while the panel is on", "");
+                cookie = CookieOf(Http(w.Port, PostPin("012345")));
+                w.SetApi(api); string swOn = code(Api(w.Port, "GET", s, ok));
+                w.SetApi(null); string swOff = code(Api(w.Port, "GET", s, ok, "", "192.168.1.20"));
+                Check(swOn == "200" && swOff == "401" && code(Http(w.Port, Get("/values.json", cookie))) == "200", "api: switching it leaves the browser logged in", swOn + swOff);
+                m.RenewApiToken();
+                Check(stored() != token && UserSettings.IsToken(stored()), "api: new token", "");
+            }
+            finally { if (w != null) w.Stop(); ConfigFile.SetUser(null); try { Directory.Delete(dir, true); } catch { } }
         }
 
         static PngImage SolidImage(int w, int h, byte r, byte g, byte b)

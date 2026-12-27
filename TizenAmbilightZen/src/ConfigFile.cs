@@ -5,6 +5,50 @@ using System.Text;
 
 namespace TizenAmbilight
 {
+    /// <summary>The bundled values and the user's values on top. An object of its own because the service
+    /// (render loop) and the settings model of the web panel must not share one.</summary>
+    public sealed class ConfigLayers
+    {
+        public Dictionary<string, object> Values = new Dictionary<string, object>(StringComparer.Ordinal);
+        public Dictionary<string, object> User = new Dictionary<string, object>(StringComparer.Ordinal);
+
+        bool TryGetRaw(string key, out object o)
+        {
+            if (User.TryGetValue(key, out o) && o != null) return true;
+            return Values.TryGetValue(key, out o) && o != null;
+        }
+
+        public bool TryGetString(string key, out string value)
+        {
+            value = null;
+            object o;
+            if (!TryGetRaw(key, out o)) return false;
+            if (o is string) { value = (string)o; return true; }
+            if (o is double) { value = ((double)o).ToString("R", CultureInfo.InvariantCulture); return true; }
+            if (o is bool) { value = (bool)o ? "true" : "false"; return true; }
+            return false;
+        }
+
+        /// <summary>Numbers, booleans (true = 1) and numeric strings all read as a number, so
+        /// <c>"hdr": true</c>, <c>"hdr": 1</c> and <c>"hdr": "1"</c> mean the same thing.
+        /// NaN and infinities are refused.</summary>
+        public bool TryGetDouble(string key, out double value)
+        {
+            value = 0;
+            object o;
+            if (!TryGetRaw(key, out o)) return false;
+            if (o is double) value = (double)o;
+            else if (o is bool) value = (bool)o ? 1 : 0;
+            else if (o is string)
+            {
+                if (!double.TryParse((string)o, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
+                    return false;
+            }
+            else return false;
+            return !double.IsNaN(value) && !double.IsInfinity(value);
+        }
+    }
+
     /// <summary>
     /// The user-editable settings file, <c>config.json</c>, bundled into the TPK's <c>res/</c>
     /// directory at build time (see the csproj and <c>config.example.json</c>).
@@ -27,8 +71,7 @@ namespace TizenAmbilight
     /// </summary>
     public static class ConfigFile
     {
-        static Dictionary<string, object> _values = new Dictionary<string, object>(StringComparer.Ordinal);
-        static Dictionary<string, object> _user = new Dictionary<string, object>(StringComparer.Ordinal);
+        static readonly ConfigLayers _l = new ConfigLayers();
 
         /// <summary>Where the user layer came from: a path, "none", or "error: ...".</summary>
         public static string UserSource = "none";
@@ -42,7 +85,7 @@ namespace TizenAmbilight
         /// <see cref="Source"/> and ignored as a whole rather than half-applied. Never throws.</summary>
         public static void Load(params string[] paths)
         {
-            _values = new Dictionary<string, object>(StringComparer.Ordinal);
+            _l.Values = new Dictionary<string, object>(StringComparer.Ordinal);
             Source = "none";
             foreach (string p in paths)
             {
@@ -50,12 +93,12 @@ namespace TizenAmbilight
                 try
                 {
                     if (!System.IO.File.Exists(p)) continue;
-                    _values = Parse(System.IO.File.ReadAllText(p, Encoding.UTF8));
+                    _l.Values = Parse(System.IO.File.ReadAllText(p, Encoding.UTF8));
                     Source = p;
                 }
                 catch (Exception e)
                 {
-                    _values = new Dictionary<string, object>(StringComparer.Ordinal);
+                    _l.Values = new Dictionary<string, object>(StringComparer.Ordinal);
                     Source = "error: " + p + ": " + e.Message;
                 }
                 return;
@@ -65,25 +108,25 @@ namespace TizenAmbilight
         /// <summary>Replace the loaded values directly (test harness).</summary>
         public static void Set(Dictionary<string, object> values)
         {
-            _values = values ?? new Dictionary<string, object>(StringComparer.Ordinal);
+            _l.Values = values ?? new Dictionary<string, object>(StringComparer.Ordinal);
         }
 
         /// <summary>Load the user layer (settings.json). Missing = empty; malformed = ignored as a
         /// whole and reported in <see cref="UserSource"/>. Never throws.</summary>
         public static void LoadUser(string path)
         {
-            _user = new Dictionary<string, object>(StringComparer.Ordinal);
+            _l.User = new Dictionary<string, object>(StringComparer.Ordinal);
             UserSource = "none";
             if (string.IsNullOrEmpty(path)) return;
             try
             {
                 if (!System.IO.File.Exists(path)) return;
-                _user = Parse(System.IO.File.ReadAllText(path, Encoding.UTF8));
+                _l.User = Parse(System.IO.File.ReadAllText(path, Encoding.UTF8));
                 UserSource = path;
             }
             catch (Exception e)
             {
-                _user = new Dictionary<string, object>(StringComparer.Ordinal);
+                _l.User = new Dictionary<string, object>(StringComparer.Ordinal);
                 UserSource = "error: " + path + ": " + e.Message;
             }
         }
@@ -91,47 +134,14 @@ namespace TizenAmbilight
         /// <summary>Replace the user layer directly (test harness).</summary>
         public static void SetUser(Dictionary<string, object> values)
         {
-            _user = values ?? new Dictionary<string, object>(StringComparer.Ordinal);
+            _l.User = values ?? new Dictionary<string, object>(StringComparer.Ordinal);
         }
 
-        public static int Count { get { return _values.Count; } }
-        public static int UserCount { get { return _user.Count; } }
+        public static int Count { get { return _l.Values.Count; } }
+        public static int UserCount { get { return _l.User.Count; } }
 
-        static bool TryGetRaw(string key, out object o)
-        {
-            if (_user.TryGetValue(key, out o) && o != null) return true;
-            return _values.TryGetValue(key, out o) && o != null;
-        }
-
-        public static bool TryGetString(string key, out string value)
-        {
-            value = null;
-            object o;
-            if (!TryGetRaw(key, out o)) return false;
-            if (o is string) { value = (string)o; return true; }
-            if (o is double) { value = ((double)o).ToString("R", CultureInfo.InvariantCulture); return true; }
-            if (o is bool) { value = (bool)o ? "true" : "false"; return true; }
-            return false;
-        }
-
-        /// <summary>Numbers, booleans (true = 1) and numeric strings all read as a number, so
-        /// <c>"hdr": true</c>, <c>"hdr": 1</c> and <c>"hdr": "1"</c> mean the same thing.
-        /// NaN and infinities are refused.</summary>
-        public static bool TryGetDouble(string key, out double value)
-        {
-            value = 0;
-            object o;
-            if (!TryGetRaw(key, out o)) return false;
-            if (o is double) value = (double)o;
-            else if (o is bool) value = (bool)o ? 1 : 0;
-            else if (o is string)
-            {
-                if (!double.TryParse((string)o, NumberStyles.Float, CultureInfo.InvariantCulture, out value))
-                    return false;
-            }
-            else return false;
-            return !double.IsNaN(value) && !double.IsInfinity(value);
-        }
+        public static bool TryGetString(string key, out string value) { return _l.TryGetString(key, out value); }
+        public static bool TryGetDouble(string key, out double value) { return _l.TryGetDouble(key, out value); }
 
         // ================================================================ parser
 

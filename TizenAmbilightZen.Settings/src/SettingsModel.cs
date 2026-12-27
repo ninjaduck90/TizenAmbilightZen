@@ -5,7 +5,7 @@ using System.IO;
 
 namespace TizenAmbilight.Settings
 {
-    public enum ItemKind { Toggle, Number, Choice, Ip, Action, Info }
+    public enum ItemKind { Toggle, Number, Choice, Ip, Pin, Action, Info }
 
     /// <summary>One row of the settings menu. Numbers are shown in display units; <see cref="Scale"/>
     /// converts to the stored unit (staleMs is shown in seconds and stored in milliseconds).</summary>
@@ -46,11 +46,14 @@ namespace TizenAmbilight.Settings
     {
         public const string TestKey = "_edgeTest";
         public const string SmoothTestKey = "_smoothTest";
+        public const string WebPanelKey = "webPanel", WebPinKey = "webPin";
+        public const string LocalApiKey = "apiEnabled", ApiTokenKey = "apiToken";
         public const int MaxLeds = 490;             // WledOutput.MaxDrgbLeds
         public const int DefaultZones = 73;         // Ambilight.DefaultZoneCount
 
         public readonly string SettingsPath, ConfigPath;
         public readonly List<Category> Categories;
+        readonly ConfigLayers _cfg = new ConfigLayers();
         Dictionary<string, object> _user;
         readonly Dictionary<string, double> _transient = new Dictionary<string, double>(StringComparer.Ordinal);
         readonly Dictionary<string, string> _transientText = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -80,9 +83,37 @@ namespace TizenAmbilight.Settings
 
         public void Reload()
         {
-            ConfigFile.Load(ConfigPath);
+            _cfg.Values = UserSettings.Read(ConfigPath);
+            Revision = Signature();
             _user = UserSettings.Read(SettingsPath);
-            ConfigFile.SetUser(_user);
+            _cfg.User = _user;
+        }
+
+        /// <summary>Changes whenever settings.json does.</summary>
+        public string Revision { get; private set; }
+
+        string Signature()
+        {
+            var fi = new FileInfo(SettingsPath);
+            return fi.Exists ? fi.LastWriteTimeUtc.Ticks + ":" + fi.Length : "";
+        }
+
+        /// <summary>Take over what the other side (TV app or web panel) saved meanwhile. Called before every
+        /// change too, so that saving one value never brings back old values of the others. An unreadable
+        /// file changes nothing here.</summary>
+        public bool Sync()
+        {
+            try
+            {
+                string sig = Signature();
+                if (sig == Revision) return false;
+                _user = sig.Length == 0 ? new Dictionary<string, object>(StringComparer.Ordinal)
+                                        : ConfigFile.Parse(File.ReadAllText(SettingsPath));
+                _cfg.User = _user;
+                Revision = sig;
+                return true;
+            }
+            catch { return false; }
         }
 
         public bool HasUserValues { get { return _user.Count > 0; } }
@@ -163,7 +194,7 @@ namespace TizenAmbilight.Settings
             double v;
             if (it.Transient) return _transient.TryGetValue(it.Key, out v) ? v : it.Default;
             if (Categories != null && TryPresetValue(it.Key, out v)) return v / it.Scale;
-            return ConfigFile.TryGetDouble(it.Key, out v) ? v / it.Scale : it.Default;
+            return _cfg.TryGetDouble(it.Key, out v) ? v / it.Scale : it.Default;
         }
 
         public bool GetToggle(SettingItem it) { return GetNumber(it) != 0; }
@@ -172,7 +203,7 @@ namespace TizenAmbilight.Settings
         {
             string s;
             if (it.Transient) return _transientText.TryGetValue(it.Key, out s) ? s : (it.DefaultChoice ?? "");
-            if (ConfigFile.TryGetString(it.Key, out s)) return s.Trim();
+            if (_cfg.TryGetString(it.Key, out s)) return s.Trim();
             return it.Kind == ItemKind.Choice ? it.DefaultChoice : "";
         }
 
@@ -208,27 +239,68 @@ namespace TizenAmbilight.Settings
         {
             double v = Clamp(it, shown);
             if (it.Transient) { _transient[it.Key] = v; return true; }
+            Sync();
             _user[it.Key] = Math.Round(v * it.Scale, Math.Max(it.Decimals, 0) + 3);
             return Save();
         }
 
-        public bool SetToggle(SettingItem it, bool on) { return SetNumber(it, on ? 1 : 0); }
+        public bool SetToggle(SettingItem it, bool on)
+        {
+            // The web panel never runs without a PIN: the first switch-on makes a random one.
+            Sync();
+            if (it.Key == WebPanelKey && on && !UserSettings.IsPin(GetString(Find(WebPinKey)))) _user[WebPinKey] = NewPin();
+            if (it.Key == LocalApiKey && on && !UserSettings.IsToken(ApiToken())) _user[ApiTokenKey] = NewToken();
+            return SetNumber(it, on ? 1 : 0);
+        }
+
+        string ApiToken() { string s; return _cfg.TryGetString(ApiTokenKey, out s) ? s.Trim() : ""; }
+
+        /// <summary>Replace the API token; whoever has the old one is locked out.</summary>
+        public bool RenewApiToken()
+        {
+            Sync();
+            _user[ApiTokenKey] = NewToken();
+            return Save();
+        }
+
+        static string NewToken()
+        {
+            var b = new byte[16];
+            using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create()) rng.GetBytes(b);
+            return BitConverter.ToString(b).Replace("-", "").ToLowerInvariant();
+        }
+
+        static string NewPin()
+        {
+            var b = new byte[UserSettings.PinLength];
+            var sb = new System.Text.StringBuilder();
+            using (var rng = System.Security.Cryptography.RandomNumberGenerator.Create())
+                while (sb.Length < b.Length)
+                {
+                    rng.GetBytes(b);
+                    foreach (byte x in b) if (x < 250 && sb.Length < b.Length) sb.Append((char)('0' + x % 10));
+                }
+            return sb.ToString();
+        }
 
         public bool SetString(SettingItem it, string s)
         {
             if (it.Kind == ItemKind.Ip && !(s.Length == 0 || UserSettings.IsIPv4(s))) return false;
+            if (it.Kind == ItemKind.Pin && !UserSettings.IsPin(s)) return false;
             if (it.Kind == ItemKind.Choice && Array.IndexOf(it.Choices, s) < 0) return false;
             if (it.Transient) { _transientText[it.Key] = s; return true; }
+            Sync();
             _user[it.Key] = s;
             return Save();
         }
 
         bool Save()
         {
-            ConfigFile.SetUser(_user);
+            _cfg.User = _user;
             try
             {
                 UserSettings.Write(SettingsPath, _user);
+                Revision = Signature();
                 SaveError = null;
                 return true;
             }
@@ -318,14 +390,30 @@ namespace TizenAmbilight.Settings
         }
 
         /// <summary>Forget every value changed on the TV; the bundled config.json applies again.</summary>
-        public bool Reset()
+        /// <param name="keepWebPanel">True from the web panel itself, which would lock the visitor out.</param>
+        public bool Reset(bool keepWebPanel = false)
         {
+            if (keepWebPanel)
+            {
+                Sync();
+                var kept = new Dictionary<string, object>(StringComparer.Ordinal);
+                foreach (string k in new[] { WebPanelKey, WebPinKey, "webPort" })
+                {
+                    object v;
+                    if (_user.TryGetValue(k, out v)) kept[k] = v;
+                }
+                _user = kept;
+                _transient.Clear();
+                _transientText.Clear();
+                return Save();
+            }
             try
             {
                 if (File.Exists(SettingsPath)) File.Delete(SettingsPath);
                 _user.Clear();
+                Revision = "";
                 _transient.Clear();
-                ConfigFile.SetUser(_user);
+                _cfg.User = _user;
                 SaveError = null;
                 return true;
             }
@@ -346,7 +434,7 @@ namespace TizenAmbilight.Settings
 
         // ================================================================ derived values
 
-        int Edge(string key) { double v; return ConfigFile.TryGetDouble(key, out v) ? (int)Math.Round(v) : 0; }
+        int Edge(string key) { double v; return _cfg.TryGetDouble(key, out v) ? (int)Math.Round(v) : 0; }
 
         /// <summary>{top, right, bottom, left} when all four are set, else null.</summary>
         public int[] ExplicitEdges()
@@ -385,6 +473,7 @@ namespace TizenAmbilight.Settings
                 case ItemKind.Toggle: return GetToggle(it) ? "On" : "Off";
                 case ItemKind.Info: return it.Info != null ? it.Info(this) : "";
                 case ItemKind.Action: return "";
+                case ItemKind.Pin:
                 case ItemKind.Ip:
                 {
                     string s = GetString(it);
@@ -427,6 +516,22 @@ namespace TizenAmbilight.Settings
             return string.IsNullOrEmpty(s) ? "No result yet." : s;
         }
 
+        string WebText()
+        {
+            return UrlText(Find(WebPanelKey), "");
+        }
+
+        string UrlText(SettingItem onOff, string path)
+        {
+            if (!GetToggle(onOff)) return "Off";
+            if (!StatusFresh) return "Shown while the service runs.";
+            object o;
+            string err = Status.TryGetValue("web_error", out o) ? o as string : null;
+            if (!string.IsNullOrEmpty(err)) return err;
+            string url = Status.TryGetValue("web_url", out o) ? o as string : null;
+            return string.IsNullOrEmpty(url) ? "Starting..." : url + path;
+        }
+
         string StatusText()
         {
             if (DateTime.UtcNow < RestartingUntilUtc) return "Restarting the Ambilight service...";
@@ -443,6 +548,8 @@ namespace TizenAmbilight.Settings
             string power = Status.TryGetValue("power", out o) ? o as string ?? "" : "";
             if (!wled) return "Running. Set the WLED IP address to start.";
             if (!on) return "Running. LEDs turned off.";
+            if (Status.TryGetValue("paused", out o) && o is bool && (bool)o)
+                return "Paused by Home Assistant or a script. Restart Service ends the pause.";
             if (power == "standby") return "Running. TV screen off.";
             // The service reports the address it really uses; until it has taken a new one, say so
             // rather than show the old address's result.
@@ -454,6 +561,7 @@ namespace TizenAmbilight.Settings
             string err = Status.TryGetValue("send_error", out o) ? o as string ?? "" : "";
             if (err.Length > 0)
                 return "Cannot reach WLED" + (string.IsNullOrEmpty(used) ? "" : " at " + used) + ": " + err;
+            if (!Status.ContainsKey("send_fps")) return "Running.";
             double fps = Status.TryGetValue("send_fps", out o) && o is double ? (double)o : 0;
             return "Running, " + fps.ToString("0", CultureInfo.InvariantCulture) + " updates per second";
         }
@@ -852,6 +960,53 @@ namespace TizenAmbilight.Settings
                 Help = "Open source, MIT licensed."
             });
             cats.Add(support);
+
+            var web = new Category { Title = "Web Panel" };
+            web.Items.Add(new SettingItem
+            {
+                Key = WebPanelKey, Title = "Web Panel", Kind = ItemKind.Toggle, Default = 0,
+                Help = "Opens these settings in the browser of a phone or PC in your home network. " +
+                       "Off: nothing runs and no port is open. Do not forward the port to the internet."
+            });
+            web.Items.Add(new SettingItem
+            {
+                Key = WebPinKey, Title = "PIN", Kind = ItemKind.Pin,
+                Dimmed = m => !m.GetToggle(m.Find(WebPanelKey)),
+                Help = "Six digits the browser asks for. A random PIN is made when you first turn the panel on. " +
+                       "A new PIN logs every browser out."
+            });
+            web.Items.Add(new SettingItem
+            {
+                Key = "_webInfo", Title = "Address", Kind = ItemKind.Info, Info = m => m.WebText(),
+                Help = "Type this address into the browser. The Ambilight service must be running; with the screen off it depends on the TV."
+            });
+            cats.Add(web);
+
+            var api = new Category { Title = "Home Assistant" };
+            api.Items.Add(new SettingItem
+            {
+                Key = LocalApiKey, Title = "Local API", Kind = ItemKind.Toggle, Default = 0,
+                Help = "Home Assistant or a script in your home network can switch and pause the light and read its status. " +
+                       "Off: no access. Works with or without the Web Panel. Do not forward the port to the internet."
+            });
+            api.Items.Add(new SettingItem
+            {
+                Key = "_apiInfo", Title = "Address", Kind = ItemKind.Info, Info = m => m.UrlText(m.Find(LocalApiKey), "/api/status"),
+                Help = "Give the TV a fixed address in your router, or Home Assistant loses it."
+            });
+            api.Items.Add(new SettingItem
+            {
+                Key = "_apiToken", Title = "Token", Kind = ItemKind.Info,
+                Info = m => !m.GetToggle(m.Find(LocalApiKey)) ? "Shown when the API is on" : m.ApiToken(),
+                Help = "The password for the API; it opens nothing else. Easiest to copy from the Web Panel in a browser."
+            });
+            api.Items.Add(new SettingItem
+            {
+                Key = "_apiNewToken", Title = "New Token", Kind = ItemKind.Action,
+                Dimmed = m => !m.GetToggle(m.Find(LocalApiKey)),
+                Help = "Makes a new random token. The old one stops working at once."
+            });
+            cats.Add(api);
             return Regroup(cats);
         }
 
@@ -904,6 +1059,10 @@ namespace TizenAmbilight.Settings
                  new[] { "ppiFocusMotion", "ppiZones", "ppiAlpha", "ppiCutAlpha", "ppiAlphaCut", "ppiDeadband", "ppiDespike", "ppiPunch" });
             page("Tests", "Test patterns on the LED strip. They keep running while you change values on other pages, until you set them to Off.",
                  new[] { SmoothTestKey, "_smoothInfo" }, null);
+            page("Web Panel", "These settings in the browser of a phone or PC in your home network.",
+                 new[] { WebPanelKey, WebPinKey, "_webInfo" }, null);
+            page("Home Assistant", "Let Home Assistant or a script switch the light and read its status. Set-up guide: docs/home-assistant.md on GitHub.",
+                 new[] { LocalApiKey, "_apiInfo", "_apiToken", "_apiNewToken" }, null);
             page("More", "Import, reset and version information.",
                  new[] { "_import", "_reset", "_about" }, null);
             return cats;

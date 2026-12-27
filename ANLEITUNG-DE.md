@@ -109,6 +109,39 @@ Einrichtungsassistent (siehe Schritt 0). Danach:
 * **Streaming (bei Custom):** Streaming Smoothness 0.12 (kleiner = ruhiger), Scene Cut Threshold 60, Ignore Single Glitches an,
   Still Picture Calm 3–6, Flash on Scene Cuts aus
 
+## 5. Web-Panel (optional)
+
+In der Settings-App auf der Seite **Web Panel** einschalten. Unter **Address** steht die Adresse für den
+Browser am Handy oder PC im selben Netz, unter **PIN** die sechsstellige PIN (beim ersten Einschalten
+zufällig, änderbar). Dort lassen sich fast alle Einstellungen ändern und Testmuster starten. Standardmäßig ist
+das Panel aus, dann ist kein Port offen. Die Verbindung ist unverschlüsselt: den Port nie im Router
+freigeben und eine PIN nehmen, die sonst nirgends benutzt wird.
+
+## 6. Home Assistant (optional)
+
+Damit kann Home Assistant das Ambilight an- und ausschalten, pausieren und den Status abfragen. YAML-Kenntnisse sind
+nicht nötig, nur genaues Kopieren. Die beiden Blöcke zum Kopieren stehen in
+[docs/home-assistant.md](docs/home-assistant.md). Menünamen wie in Home Assistant 2026.12.
+
+1. **Am TV:** In der Settings-App auf der Seite **Home Assistant** die **Local API** und auf der Seite **Web Panel** das Web-Panel
+   einschalten.
+2. **Am PC:** Das Web-Panel im Browser öffnen, Seite **Home Assistant**. Dort stehen der **Token** und die Adresse des TVs. Im
+   Router dem TV eine feste IP-Adresse geben.
+3. **Dateien öffnen:** In Home Assistant unter *Einstellungen → Apps → App installieren* den **File editor** installieren, starten und
+   öffnen.
+4. **`secrets.yaml`:** Diese Zeile ergänzen, mit dem eigenen Token. Das Wort `Bearer`, das Leerzeichen und die
+   Anführungszeichen bleiben stehen: `tv_ambilight_auth: "Bearer DEIN_TOKEN"`
+5. **`configuration.yaml`:** Den [Block aus Abschnitt 2.3](docs/home-assistant.md#23-the-switches-go-into-configurationyaml) ans Ende
+   setzen und `192.168.1.20` an allen fünf Stellen durch die IP-Adresse des TVs ersetzen. Die Leerzeichen am Zeilenanfang nicht
+   ändern. Gibt es schon einen Abschnitt `switch:` oder `rest:`, die Einträge dort ergänzen, das Wort darf nur einmal
+   vorkommen, sonst übergeht Home Assistant stillschweigend einen der beiden Abschnitte.
+6. **Prüfen und neu starten:** *Einstellungen → Werkzeuge → YAML → Konfiguration prüfen*, dann *Neu starten*.
+7. **Ausprobieren:** Unter *Einstellungen → Geräte & Dienste → Entitäten* nach `TV Ambilight` suchen. **TV Ambilight** schaltet an und aus,
+   **TV Ambilight Pause** hält das Licht nur vorübergehend an, bis die Pause endet oder die App neu startet.
+
+Ein Beispiel für einen gemeinsamen Streifen mit Hyperion, alle Befehle und Hilfe bei Fehlern stehen ebenfalls in der
+[englischen Anleitung](docs/home-assistant.md).
+
 Was alle Profile, Presets und Einstellungen genau tun, steht (englisch) im
 [Settings guide](docs/settings-guide.md).
 

@@ -226,7 +226,7 @@ namespace TizenAmbilight
         /// (its heartbeat is fresh), so flash is not rewritten for the life of the TV.</summary>
         static void MaybeWriteStatus(Config cfg, Stats st)
         {
-            if (_uiHeartbeat == null) { _lastStatusUtc = DateTime.MinValue; return; }
+            if (!_uiAppOpen) { _lastStatusUtc = DateTime.MinValue; return; }
             DateTime now = DateTime.UtcNow;
             double dt = (now - _lastStatusUtc).TotalSeconds;
             if (_lastStatusUtc != DateTime.MinValue && dt * 1000.0 < StatusWriteMs && !_statusDue) return;
@@ -248,8 +248,10 @@ namespace TizenAmbilight
                 { "send_error", st.LastSendErr ?? "" },
                 { "zones", (long)cfg.ZoneCount },
                 { "leds", (long)cfg.LedCount },
-                { "paused", _capturePaused },
+                { "paused", Paused },
                 { "settle_auto", SettleUiText() },
+                { "web_url", _webUrl },
+                { "web_error", _webError },
             };
             try { UserSettings.Write(StatusPath, d); _statusErrLogged = false; }
             catch (Exception e)

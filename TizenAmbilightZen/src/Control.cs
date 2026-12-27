@@ -22,6 +22,21 @@ namespace TizenAmbilight
         static bool _capturePaused;
         static bool _pauseLogged;
 
+        /// <summary>Paused by the local API (see WebApi). Not stored: a restart of the service ends it.</summary>
+        static volatile bool _apiPaused;
+
+        static bool Paused { get { return _capturePaused || _apiPaused; } }
+
+        /// <summary>The light is switched off or paused from outside: send nothing, not even black, so that
+        /// another source can have the strip, and leave the picture alone. With telemetry on, "off" keeps
+        /// measuring, which is what it is for there. Test patterns still run.</summary>
+        static bool Resting(Config cfg)
+        {
+            if (!_apiPaused && (cfg.OutputEnabled || cfg.HasTelemetry)) return false;
+            string beat = _uiHeartbeat;
+            return beat == null || beat == UserSettings.HeartbeatOpen;
+        }
+
 
         static void ApplyControl(string body, Config cfg, Stats st)
         {

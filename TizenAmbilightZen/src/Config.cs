@@ -79,6 +79,11 @@ namespace TizenAmbilight
             public string Endpoint;     // telemetry collector base URL
             public int StatsIntervalSec;
             public string PowerUrl;     // the TV's own local API (loopback)
+            public bool WebPanel;       // web panel (see WebPanel.cs); off = no thread, no socket
+            public string WebPin;       // never logged and never part of the telemetry
+            public int WebPort;         // web panel and API share it
+            public bool Api;            // local API (see WebApi.cs)
+            public string ApiToken;     // never logged and never part of the telemetry
             public string ControlUrl;   // live control channel; GET returns the token body
             // ---- legacy file backend request ----
             public int RequestWidth;
@@ -545,6 +550,12 @@ namespace TizenAmbilight
             if (c.StatsIntervalSec < 1) c.StatsIntervalSec = 1;
             c.PowerUrl = PrefString("powerStateUrl", PowerStateProbe.DefaultUrl);
             c.ControlUrl = PrefString("controlUrl", "");
+            c.WebPanel = PrefBool("webPanel", false);
+            c.WebPin = PrefString("webPin", "");
+            c.Api = PrefBool("apiEnabled", false);
+            c.ApiToken = PrefString("apiToken", "");
+            c.WebPort = PrefInt("webPort", global::TizenAmbilight.WebPanel.DefaultPort);
+            if (c.WebPort < 1024 || c.WebPort > 65535) c.WebPort = global::TizenAmbilight.WebPanel.DefaultPort;
 
             // ---- mapping: which LED shows zone 0, and which way the ring runs ----
             c.MapOffset = PrefInt("mapOffset", 0);

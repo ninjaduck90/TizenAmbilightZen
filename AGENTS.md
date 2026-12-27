@@ -69,6 +69,10 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `TizenAmbilightZen/src/PngDecoder.cs`, `JpegDecoder.cs` | First-party PNG and baseline-JPEG decoders (refuse CMYK/progressive/12-bit). |
 | `TizenAmbilightZen/src/UserSettings.cs` | Shared file IPC with the Settings app: `settings.json` (atomic write/read), `ui-active` heartbeat, `status.json`, strict IPv4. No Tizen deps. |
 | `TizenAmbilightZen/src/SettingsLink.cs` | Service side of the Settings app: edge colour test while the heartbeat says `test`, `status.json` only while the app is open. |
+| `TizenAmbilightZen/src/WebPanel.cs`, `WebPages.cs` | Optional settings page over HTTP with a PIN: one low-priority thread, no Tizen deps, harness-tested on real sockets. |
+| `TizenAmbilightZen/src/WebSettings.cs` | The panel's menu, values and checks on top of the Settings app's `SettingsModel.cs`, which is compiled into the service for it. A new setting in the model appears in the panel by itself. |
+| `TizenAmbilightZen/src/WebApi.cs` | Local API for Home Assistant (`/api/...`, bearer token) on the web panel's thread. Public interface, documented in `docs/home-assistant.md`: keep names and answers stable. |
+| `TizenAmbilightZen/src/WebLink.cs` | Starts and stops the web panel from the I/O worker and builds its status JSON. Nothing here runs on the render loop. |
 | `TizenAmbilightZen.Settings/` | On-TV NUI settings app (`dotnet-nui`, package and appid `dev.ninjaduck90.TizenAmbilightZenSettings`), its own TPK (Pitfall 20). `SettingsModel.cs` (menu, values, persistence; harness-tested), `Ui.cs` (theme, rows, popups), `SettingsApp.cs` (screen, keys, heartbeat, launches the service). |
 | `TizenAmbilightZen/src/Json.cs` | Minimal first-party JSON writer for telemetry. |
 | `TizenAmbilightZen/src/PngSelfTest.cs` | Embedded 8x8 PNG decode check run on the device. |
@@ -85,10 +89,10 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 - Runtime path: TV video plane (960x540 NV12) -> N perimeter zones (default = `ledCount`, else 73) -> colour/tone pipeline -> one WLED DRGB UDP datagram per frame (port 21324; byte0 `0x02`, byte1 timeout s, then RGB per LED).
 - S95B path: video processor RGB-measure slots -> rolling perimeter spot measurements -> interpolate over N zones -> shared smoothing/tone/WLED output. No captured frame or NV12 dump exists on this path. Missing plane/file libraries must not block live control or telemetry.
 - Control channel: app GETs `controlUrl` every 250 ms; body is comma-separated tokens (`pause`, `run`, `hdr=1`, `backend=1`, `shutdown=1`, ...). Full token and settings list: `docs/configuration.md`. Tokens are **one-shot**; an omitted token keeps its last value.
-- TV settings: precedence Preference > `settings.json` (service package's `shared/trusted`, written by the Settings app, survives updates) > `res/config.json` > default. The service polls its mtime/size every 1 s and applies only changed fields, so live control tokens survive. Heartbeat `ui-active` (fresh = 6 s), `status.json`, `defaults.json` (service's bundled config, which the Settings package cannot read) and `service-error.txt` share the same dir; no listener. Both packages must be signed with the same author certificate.
+- TV settings: precedence Preference > `settings.json` (service package's `shared/trusted`, written by the Settings app, survives updates) > `res/config.json` > default. The service polls its mtime/size every 1 s and applies only changed fields, so live control tokens survive. Heartbeat `ui-active` (fresh = 6 s), `status.json`, `defaults.json` (service's bundled config, which the Settings package cannot read) and `service-error.txt` share the same dir; no listener between the apps. Both packages must be signed with the same author certificate.
 - Local pause file: `/tmp/amb-control` (default of `tools/control-server.py`).
 - Telemetry: app POSTs JSON every `statsIntervalSec` to `<probeEndpoint>/probe`.
-- All endpoints are unauthenticated by design (SECURITY.md); do not add listeners that bind to all interfaces by default.
+- All endpoints except the web panel and the local API are unauthenticated by design (SECURITY.md); do not add listeners that bind to all interfaces by default. The web panel (`webPanel`) and the API (`apiEnabled`) are off by default; off must stay free: no thread, no socket.
 - Deployment: Apps2Samsung (catalog entry in `packaging/apps2samsung/`, re-signs per TV) or manual (sign with your own profile, `tizen install`). Endpoints `wledIp`/`controlUrl`/`probeEndpoint` default to empty = disabled.
 
 ## Code conventions

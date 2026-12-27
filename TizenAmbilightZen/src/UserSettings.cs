@@ -102,11 +102,14 @@ namespace TizenAmbilight
             WriteText(path, Serialize(values));
         }
 
+        static readonly int Pid = System.Diagnostics.Process.GetCurrentProcess().Id;
+
         public static void WriteText(string path, string text)
         {
             string dir = Path.GetDirectoryName(path);
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            string tmp = path + ".tmp";
+            // one name per process: the TV app and the web panel may save at the same moment
+            string tmp = path + "." + Pid + ".tmp";
             byte[] bytes = new UTF8Encoding(false).GetBytes(text);
             using (var fs = new FileStream(tmp, FileMode.Create, FileAccess.Write, FileShare.None))
             {
@@ -166,6 +169,25 @@ namespace TizenAmbilight
                 n++;
             }
             return n;
+        }
+
+        public const int PinLength = 6;
+
+        /// <summary>A web panel PIN: exactly six digits, kept as text so leading zeros survive.</summary>
+        public static bool IsPin(string s)
+        {
+            if (s == null || s.Length != PinLength) return false;
+            foreach (char c in s) if (c < '0' || c > '9') return false;
+            return true;
+        }
+
+        /// <summary>An API token: 16 to 64 letters, digits, - or _. The Settings app makes 32 random hex digits.</summary>
+        public static bool IsToken(string s)
+        {
+            if (s == null || s.Length < 16 || s.Length > 64) return false;
+            foreach (char c in s)
+                if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_')) return false;
+            return true;
         }
 
         /// <summary>Strict dotted-quad IPv4 (no leading zeros, no hostnames): the WLED target is a

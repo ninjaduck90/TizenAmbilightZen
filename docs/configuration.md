@@ -164,6 +164,8 @@ zone count.
 | `controlUrl` | *(empty)* | live control channel URL, e.g. `http://192.168.1.10:8792/control` |
 | `probeEndpoint` | *(empty)* | telemetry collector base URL, e.g. `http://192.168.1.10:8791` |
 | `statsIntervalSec` | `5` | telemetry interval |
+| `webPanel` / `webPin` / `webPort` | `0` / *(empty)* / `8790` | *Web Panel*: the settings in the browser at `http://<TV address>:8790`. Needs a PIN of six digits, written as text (`"012345"`); without one the port stays closed. See [SECURITY](../SECURITY.md). |
+| `apiEnabled` / `apiToken` | `0` / *(empty)* | *Home Assistant*: the local API on the same port as the web panel (`webPort`). The token has 16 to 64 letters, digits, `-` or `_`; without one the API stays closed. See the [guide](home-assistant.md). |
 | `zoneHexAll` | `0` | report every zone's colour in telemetry, not a 12-zone sample |
 | `powerStateUrl` | `http://127.0.0.1:8001/api/v2/` | the TV's own power-state API |
 | `captureBackend` | `video_plane` | `video_plane`, `file` (legacy screenshot path) or `ppi` (force the DRM-fallback sampler; normally it engages by itself, see [DRM fallback](how-it-works.md#drm-fallback)) |

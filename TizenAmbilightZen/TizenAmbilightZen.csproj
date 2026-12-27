@@ -37,6 +37,11 @@
     </TizenTpkFiles>
   </ItemGroup>
 
+  <!-- the web panel shows the same menu as the settings app -->
+  <ItemGroup>
+    <Compile Include="../TizenAmbilightZen.Settings/src/SettingsModel.cs" />
+  </ItemGroup>
+
   <!-- Signing is deliberately NOT configured here: credentials live in profiles.xml.
        This project must not embed passwords. Build only; sign/deploy is a separate step. -->
 

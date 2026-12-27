@@ -22,6 +22,8 @@ updates and apply to the LED strip within about a second. The key in `code` is t
 | **HDMI / PS5** | Style, Colour Areas, Edge Depth, black bars, HDR, Dim Paused Picture; advanced: the single motion values |
 | **Streaming** | Style, Colour Areas, Light in App Menus, Detect Black Bars, Dark Detail, Measure Wait and its test; advanced: Focus on Motion, Sampler Points and the single motion values |
 | **Tests** | moving test patterns on the strip |
+| **Web Panel** | the settings in the browser: on/off, PIN, address |
+| **Home Assistant** | the local API: on/off, address, token |
 | **More** | import from the original app, reset, version |
 
 Each page with details has **Show Advanced Settings**. A **Style** other than *Custom* sets the
@@ -181,6 +183,22 @@ every 120 ms.
 WLED IP address, port and LED count; LEDs per edge, **Start Position** and **Direction**. The **Edge
 Colour Test** lights the top red, right green, bottom blue and left yellow to check the layout.
 
+## Web Panel page
+
+Opens these settings in the browser of a phone or PC in the same network. Changes apply at once; both
+sides show what the other one changed. Turn **Web
+Panel** on, open the **Address** shown there and enter the **PIN**. The first switch-on makes a random
+PIN; you can choose your own. A new PIN logs every browser out. After five wrong PINs the login is
+locked for a minute, then longer. The page works while the service runs. On the S90H it also opened with the TV switched off (standby);
+other TVs may cut the network then.
+
+A few things stay on the TV: the PIN, *Restart Service*, *Test Measure Wait* (it needs a picture on the
+screen) and the import from the original app. A test pattern started in the browser ends a few seconds
+after the page is closed or the phone is locked. *Reset Settings* in the browser keeps the panel and its
+PIN; on the TV it turns the panel off.
+
+Off (the default) nothing runs and no port is open. Never forward the port to the internet.
+
 ## Setup assistant and import
 
 On the first start without a WLED address the Settings app walks through IP, LED count, LEDs per edge,
@@ -188,3 +206,9 @@ start, direction and streaming Style, then turns on the Edge Colour Test. If the
 TizenAmbilight is still installed and signed with the same certificate, it offers to import its
 settings instead (also under *More → Import from TizenAmbilight*). *More → Reset Settings*
 returns to the installed defaults.
+
+## Home Assistant page
+
+**Local API** lets Home Assistant or a script in the same network switch and pause the light and read its status.
+The first switch-on makes a random **Token**; **New Token** replaces it. Set-up, ready-made configuration and all
+commands: [Home Assistant guide](home-assistant.md).
