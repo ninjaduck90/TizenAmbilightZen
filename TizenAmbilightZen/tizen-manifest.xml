@@ -1,10 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest package="dev.ninjaduck90.TizenAmbilightZen" version="1.5.1" api-version="6.5" xmlns="http://tizen.org/ns/packages">
+<manifest package="dev.ninjaduck90.TizenAmbilightZen" version="1.5.3" api-version="6.5" xmlns="http://tizen.org/ns/packages">
     <author>ninjaduck90 (based on TizenAmbilight by Ritwick Verma)</author>
     <profile name="tv" />
-    <service-application appid="dev.ninjaduck90.TizenAmbilightZen" exec="TizenAmbilight.dll" multiple="false" nodisplay="true" taskmanage="false" api-version="9" type="dotnet" on-boot="true" auto-restart="false">
+    <service-application appid="dev.ninjaduck90.TizenAmbilightZen" exec="TizenAmbilight.dll" multiple="false" nodisplay="true" taskmanage="false" api-version="9" type="dotnet" on-boot="true" auto-restart="true">
         <label>TizenAmbilightZen</label>
         <icon>TizenAmbilightEngine.png</icon>
+        <!-- Reported for web services: Tizen 10 starts them at boot and again only with this key. Seen to work once for this .NET service (S90H) -->
+        <metadata key="http://samsung.com/tv/metadata/allow.bgservice" value="true" />
         <splash-screens />
     </service-application>
     <shortcut-list />

@@ -4,6 +4,23 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [1.5.3] - 2026-12-27
+
+There is no 1.5.2: that number was a test build.
+
+### Changed
+- **The TV is asked to start the service again when it ends** (`auto-restart`). On a Samsung S90H the service ended once
+  while a PS5 was playing, and the light stayed off until the app was opened. The cause is not known.
+- **Start with the TV:** after a full restart of the S90H (Tizen 10) the service did not start by itself. The manifest now
+  carries Samsung's `allow.bgservice` key, which other projects report as needed for web services on Tizen 10. In one
+  test on that TV the service was running after a restart.
+- Precautions: spare room behind the picture buffers, buffers are no longer freed while the TV's library may still use
+  them, memory is cleaned up earlier, a failed start is tried again.
+
+### Added
+- **Last Stop** (Ambilight page, Web Panel, Home Assistant): when the service last ended without being asked to, and
+  the reason as far as it is known. Home Assistant also shows the memory of the service and what the TV has left.
+
 ## [1.5.1] - 2026-12-27
 
 ### Fixed

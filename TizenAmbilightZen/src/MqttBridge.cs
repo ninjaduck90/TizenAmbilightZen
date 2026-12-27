@@ -81,7 +81,7 @@ namespace TizenAmbilight
                                        Action<bool> pause, Action<string> log)
         {
             var b = new MqttBridge(o, settings, status, pause, log);
-            var t = new Thread(b.Loop, 256 * 1024);
+            var t = new Thread(b.Loop, 1024 * 1024);
             t.IsBackground = true;
             t.Name = "mqtt";
             t.Start();
@@ -166,9 +166,12 @@ namespace TizenAmbilight
                     {
                         { "text", _settings.StatusLine(s) }, { "paused", Is(s, "paused") ? 1 : 0 }, { "screen", Screen(s) },
                         { "source", Is(s, "output_enabled") && !Is(s, "paused") ? Text(s, "backend") : "" },
+                        { "stop", Text(s, "last_stop").Length > 0 ? Text(s, "last_stop") : "None" },
                     };
                     string key = Json.ToJson(d);
                     d["rate"] = fps is double ? (object)(long)Math.Round((double)fps) : null;
+                    d["mem"] = Memory(s, "app_mb");
+                    d["free"] = Memory(s, "free_mb");
                     string full = Json.ToJson(d);
                     if (key != shown || (full != status && (now - rateAt).TotalMilliseconds >= RateMs) || now < rateAt)
                     {
@@ -203,6 +206,7 @@ namespace TizenAmbilight
 
         static bool Is(Dictionary<string, object> s, string key) { object o; return s.TryGetValue(key, out o) && Equals(o, true); }
         static string Text(Dictionary<string, object> s, string key) { object o; return s.TryGetValue(key, out o) ? o as string ?? "" : ""; }
+        static object Memory(Dictionary<string, object> s, string key) { object o; return s.TryGetValue(key, out o) && o is long && (long)o >= 0 ? o : null; }
         static string Screen(Dictionary<string, object> s)
         {
             string p = Text(s, "power");
@@ -291,6 +295,14 @@ namespace TizenAmbilight
             parts["screen"] = Sensor("screen", "Screen", status, "screen");
             parts["rate"] = Sensor("rate", "Updates", status, "rate");
             ((Dictionary<string, object>)parts["rate"])["unit_of_meas"] = "/s";
+            parts["memory"] = Sensor("memory", "Memory of the Service", status, "mem");
+            parts["memory_free"] = Sensor("memory_free", "Free Memory of the TV", status, "free");
+            foreach (string m in new[] { "memory", "memory_free" })
+            {
+                var p = (Dictionary<string, object>)parts[m];
+                p["unit_of_meas"] = "MB"; p["stat_cla"] = "measurement";      // Home Assistant draws a curve
+            }
+            parts["last_stop"] = Sensor("last_stop", "Last Stop", status, "stop");
             parts["source"] = Sensor("source", "Picture Source in Use", status, "source");
 
             var dev = Map("ids", new object[] { Root.TrimEnd('/') + "_" + _o.Id }, "name", "TV AmbilightZen", "mf", "TizenAmbilightZen", "mdl", "Samsung TV");

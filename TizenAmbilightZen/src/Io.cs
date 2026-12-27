@@ -230,6 +230,7 @@ namespace TizenAmbilight
         static void RestartForSettingsApp()
         {
             L("restart requested by the settings app: exiting, the app starts the service again");
+            NoteEnd(LifeSign.Restart);
             try { System.IO.File.Delete(System.IO.Path.Combine(LinkDir, UserSettings.RestartFileName)); } catch { }
             try { OnShutdown(); } catch { }
             try { FlushLog(); } catch { }
@@ -246,6 +247,8 @@ namespace TizenAmbilight
             // otherwise already be in the first signature and never be applied until a restart. The
             // first poll re-applies once; with nothing changed that is a no-op.
             string settingsSig = null;
+            // a request left over from before must not end this run, whatever the TV's clock says while it starts
+            try { System.IO.File.Delete(System.IO.Path.Combine(LinkDir, UserSettings.RestartFileName)); } catch { }
             var swCtrl = Stopwatch.StartNew();
             var swPower = Stopwatch.StartNew();
             var swTvInfo = Stopwatch.StartNew();
@@ -300,6 +303,9 @@ namespace TizenAmbilight
                         if (RestartRequested()) RestartForSettingsApp();
                         WebPanelStep(cfg);
                         MqttStep(cfg);
+                        Stats ls = _webStats;
+                        if (ls != null && _life != null)
+                            _life.Beat(DateTime.UtcNow, (ls.BackendActive ?? "") + (PpiCapture.GameMode ? ", Game Mode" : ""), !_powerOff);
                     }
                     if (cfg.HasControl && swCtrl.ElapsedMilliseconds >= ControlPollMs)
                     {

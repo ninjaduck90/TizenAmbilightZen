@@ -30,6 +30,7 @@
     <Compile Include="../TizenAmbilightZen/src/StillPicture.cs" />
     <Compile Include="../TizenAmbilightZen/src/ColourAreas.cs" />
     <Compile Include="../TizenAmbilightZen/src/UserSettings.cs" />
+    <Compile Include="../TizenAmbilightZen/src/LifeSign.cs" />
     <Compile Include="../TizenAmbilightZen/src/WebPanel.cs" />
     <Compile Include="../TizenAmbilightZen/src/WebPages.cs" />
     <Compile Include="../TizenAmbilightZen/src/WebApi.cs" />

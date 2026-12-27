@@ -253,6 +253,7 @@ namespace TizenAmbilight
                 { "web_url", _webUrl },
                 { "web_error", _webError },
                 { "mqtt_state", MqttStateText },
+                { "last_stop", LastStopText },
             };
             try { UserSettings.Write(StatusPath, d); _statusErrLogged = false; }
             catch (Exception e)

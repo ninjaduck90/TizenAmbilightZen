@@ -96,6 +96,9 @@ namespace TizenAmbilight
         public const int CBytes = YBytes / 2;           // 259200, NV12 interleaved
 
         const int StructBytes = 256;
+        /// <summary>Room behind each picture buffer, not announced to the library: writing a little past the end
+        /// (a wider row, another firmware) must not hit the heap and kill the process.</summary>
+        const int SpareBytes = 128 * 1024;
 
         const int OffYSize = 0x00;
         const int OffCSize = 0x04;
@@ -192,18 +195,14 @@ namespace TizenAmbilight
                 if (_fn == IntPtr.Zero) return "dlsym " + Symbol + " failed: " + Marshal.PtrToStringAnsi(dlerror());
 
                 _param = Marshal.AllocHGlobal(StructBytes);
-                _bufY = Marshal.AllocHGlobal(YBytes);
-                _bufC = Marshal.AllocHGlobal(CBytes);
+                _bufY = Marshal.AllocHGlobal(YBytes + SpareBytes);
+                _bufC = Marshal.AllocHGlobal(CBytes + SpareBytes);
                 if (_param == IntPtr.Zero || _bufY == IntPtr.Zero || _bufC == IntPtr.Zero)
                     return "allocation failed";
 
                 for (int i = 0; i < StructBytes; i++) Marshal.WriteByte(_param, i, 0);
 
-                Marshal.WriteInt32(_param, OffYSize, YBytes);
-                Marshal.WriteInt32(_param, OffCSize, CBytes);
-                Marshal.WriteInt32(_param, OffYAddr, _bufY.ToInt32());
-                Marshal.WriteInt32(_param, OffCAddr, _bufC.ToInt32());
-
+                Announce();
                 _call = (CaptureVideoMainFn)Marshal.GetDelegateForFunctionPointer(
                             _fn, typeof(CaptureVideoMainFn));
                 return null;
@@ -214,6 +213,16 @@ namespace TizenAmbilight
             }
         }
 
+        /// <summary>Our buffers and their sizes. Before every call: the library gets the struct back each time and
+        /// must never write to an address or a size that it left there itself.</summary>
+        static void Announce()
+        {
+            Marshal.WriteInt32(_param, OffYSize, YBytes);
+            Marshal.WriteInt32(_param, OffCSize, CBytes);
+            Marshal.WriteInt32(_param, OffYAddr, _bufY.ToInt32());
+            Marshal.WriteInt32(_param, OffCAddr, _bufC.ToInt32());
+        }
+
         /// <summary>Measure the chroma spread one color_format value produces. Returns -1 if the
         /// call did not succeed. Settled on hardware: every value 0..5 produced byte-identical chroma,
         /// so color_format is NOT the gate on this device.</summary>
@@ -221,6 +230,7 @@ namespace TizenAmbilight
         {
             Marshal.WriteInt32(_param, OffColorFormat, cf);
             for (int i = 0; i < CBytes; i++) Marshal.WriteByte(_bufC, i, 0);   // a no-write must be visible
+            Announce();
             int rc = _call(ReqW, ReqH, _param);
             var rec = new Dictionary<string, object> { { "color_format", (long)cf }, { "rc", (long)rc } };
             if (rc != 0) { ColorFormatProbe.Add(rec); return -1; }
@@ -294,6 +304,7 @@ namespace TizenAmbilight
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
+                Announce();
                 r.Rc = _call(ReqW, ReqH, _param);
             }
             catch (Exception e)
@@ -714,9 +725,8 @@ namespace TizenAmbilight
 
         public static void Shutdown()
         {
-            foreach (IntPtr p in new IntPtr[] { _param, _bufY, _bufC })
-                if (p != IntPtr.Zero) { try { Marshal.FreeHGlobal(p); } catch { } }
-            _param = _bufY = _bufC = IntPtr.Zero;
+            // The buffers are not freed: the process ends right after this, and the render thread can still be inside
+            // the library, which would then write to freed memory.
             _call = null;
         }
     }

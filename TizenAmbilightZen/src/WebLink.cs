@@ -179,6 +179,9 @@ namespace TizenAmbilight
                 { "web_url", _webUrl },
                 { "settle_auto", SettleUiText() },
                 { "mqtt_state", MqttStateText },
+                { "last_stop", LastStopText },
+                { "app_mb", _life == null ? -1L : _life.AppMb },
+                { "free_mb", _life == null ? -1L : _life.FreeMb },
             };
             if (fps >= 0) d["send_fps"] = fps;
             return d;

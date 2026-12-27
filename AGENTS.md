@@ -61,6 +61,7 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `TizenAmbilightZen/src/PpiCapture.cs` | Independent hardware sampler: native loading, geometry, sampler thread, bar/freshness probes and telemetry. |
 | `TizenAmbilightZen/src/PpiBackend.cs` | Main-loop sampler initialization, DRM handover and content-signature helpers. |
 | `TizenAmbilightZen/src/SettleAuto.cs` | Auto Measure Wait: finds, stores and re-checks the sampler's wait. |
+| `TizenAmbilightZen/src/LifeSign.cs` | Notes how the service ended, for *Last Stop* (harness-tested). |
 | `TizenAmbilightZen/src/StillPicture.cs` | How long the plane's picture has been still, for *Light Off on Still Picture* (harness-tested). |
 | `TizenAmbilightZen/src/PlaneGate.cs` | When the plane's answers start the sampler, and when a picture after an app menu is held dark (harness-tested). |
 | `TizenAmbilightZen/src/ForegroundProbe.cs` | Read-only: which kind of app is in front. |
@@ -86,7 +87,7 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `docs/` | `how-it-works.md`, `configuration.md` (all keys and tokens), `development.md` (build, signing, tests, release). |
 
 ## Data flow
-- In repo: all source, `tizen-manifest.xml` (appid `dev.ritwickverma.TizenAmbilight` since v5, was `io.gh.hermes.TizenAmbilight`; service app, `on-boot=true`, `auto-restart=false`, privileges `internet` + `network.get`), `TizenAmbilightZen.Settings/tizen-manifest.xml` (separate package `dev.ritwickverma.AmbilightSettings`, same version, privilege `appmanager.launch`).
+- In repo: all source, `tizen-manifest.xml` (appid `dev.ritwickverma.TizenAmbilight` since v5, was `io.gh.hermes.TizenAmbilight`; service app, `on-boot=true`, `auto-restart=true`, privileges `internet` + `network.get`), `TizenAmbilightZen.Settings/tizen-manifest.xml` (separate package `dev.ritwickverma.AmbilightSettings`, same version, privilege `appmanager.launch`).
 - Not in repo: signing certs/profiles (`.gitignore` covers `*.p12 *.pem *.key certs/ profiles.xml` etc.), `TizenAmbilightZen/config.json`, runtime logs, telemetry output (`--out` dir: `latest.json`, `history.log`, `appframe_Y|C`).
 - Runtime path: TV video plane (960x540 NV12) -> N perimeter zones (default = `ledCount`, else 73) -> colour/tone pipeline -> one WLED DRGB UDP datagram per frame (port 21324; byte0 `0x02`, byte1 timeout s, then RGB per LED).
 - S95B path: video processor RGB-measure slots -> rolling perimeter spot measurements -> interpolate over N zones -> shared smoothing/tone/WLED output. No captured frame or NV12 dump exists on this path. Missing plane/file libraries must not block live control or telemetry.

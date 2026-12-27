@@ -42,6 +42,7 @@ namespace TizenAmbilight
         /// which is why every packet (including the blackout) carries a short timeout.</summary>
         protected override void OnTerminate()
         {
+            Ambilight.NoteEnd("ended by the TV (asked to end)");
             Ambilight.OnShutdown();
             base.OnTerminate();
         }
@@ -55,6 +56,7 @@ namespace TizenAmbilight
             {
                 try
                 {
+                    Ambilight.NoteEnd(LifeSign.Reason(e2.ExceptionObject));
                     Ambilight.L("FATAL unhandled exception: " + e2.ExceptionObject);
                     Ambilight.OnShutdown();          // blanks the strip and sets the stopping flag
                     Ambilight.FlushLog();
@@ -74,7 +76,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ninjaduck90.TizenAmbilightZen";
         // The app version, shown in the Settings app and reported in telemetry. It MUST equal "v" + the
         // version in both tizen-manifest.xml files (CI checks this). Upstream used build ids up to "v8".
-        public const string Version = "v1.5.1";
+        public const string Version = "v1.5.3";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
@@ -166,13 +168,28 @@ namespace TizenAmbilight
             var watchdog = new Thread(BootWatchdog);
             watchdog.IsBackground = true;
             watchdog.Start();
-            try { Run(); }
+            for (int attempt = 1; !RunOnce(); attempt++)
+            {
+                if (attempt == 10) { NoteEnd("start failed 10 times: " + _startError); return; }
+                Thread.Sleep(Math.Min(60, 10 * attempt) * 1000);   // the TV may still be starting
+            }
+        }
+
+        static string _startError = "";
+
+        /// <summary>False when the start failed before the main loop, so that it can be tried again.</summary>
+        static bool RunOnce()
+        {
+            try { Run(); return true; }
             catch (Exception e)
             {
+                string stage = _bootStage;
+                bool again = stage != "main loop";     // its threads run already, never start them twice
                 try
                 {
-                    string stage = _bootStage;
                     _bootStage = "failed";
+                    _startError = stage + ", " + LifeSign.Reason(e);
+                    if (!again) NoteEnd("main loop failed: " + LifeSign.Reason(e));
                     L("FATAL in Run (" + stage + "): " + e);
                     try
                     {
@@ -194,6 +211,7 @@ namespace TizenAmbilight
                     FlushLog();
                 }
                 catch { }
+                return !again;
             }
         }
 
@@ -204,11 +222,20 @@ namespace TizenAmbilight
         /// every 10 s until the loop is reached, so a hang names the call it is stuck in.</summary>
         static void BootWatchdog()
         {
-            for (int i = 1; i <= 30; i++)
+            string hungAt = null; int hung = 0;
+            for (int i = 1; i <= 90; i++)
             {
                 Thread.Sleep(10000);
                 string stage = _bootStage;
-                if (stage == "main loop" || stage == "failed") return;
+                if (stage == "main loop") return;
+                if (stage == "failed") continue;     // tried again
+                if (i >= 12 && stage == hungAt && ++hung >= 12)
+                {
+                    // two minutes in the same step: a native call that never returns. End, so that the TV can start us anew.
+                    NoteEnd("start hung, " + stage);
+                    Environment.Exit(1);
+                }
+                if (stage != hungAt) { hungAt = stage; hung = 1; }
                 try
                 {
                     string ep = BootEndpoint();
@@ -245,6 +272,7 @@ namespace TizenAmbilight
             Config cfg = ReadConfig();
             _cfg = cfg;
             _resolved = cfg.Clone();
+            if (_life == null) _life = new LifeSign(LinkDir, Version, LifeSign.BootId(), DateTime.UtcNow);
 
             L("=== " + AppId + " " + Version + " starting ===");
             L("config: " + ConfigFile.Source + " (" + ConfigFile.Count + " keys); TV settings: " +
@@ -253,6 +281,7 @@ namespace TizenAmbilight
                 L("NOTE: no wledIp configured - colours are computed but nothing is sent. " +
                   "Set it in the TizenAmbilightZen Settings app on the TV (or the Apps2Samsung install form, " +
                   "or config.json when building from source).");
+            if (_life.LastStop.Length > 0) L("last stop: " + _life.LastStop);
             L("control channel: " + (cfg.HasControl ? cfg.ControlUrl : "(none)") +
               "   telemetry: " + (cfg.HasTelemetry ? cfg.Endpoint : "(none)"));
             L("brightness shaping: gain=" + cfg.Gain + " gamma=" + cfg.Gamma +

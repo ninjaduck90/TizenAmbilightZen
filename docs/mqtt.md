@@ -38,7 +38,7 @@ You can turn the Web Panel off again afterwards.
 
 - **Controls**: *Ambilight* (on/off, stored), *Ambilight Pause* (not stored, for sharing the strip) and the three styles,
 - **Configuration**: all other settings, named by their page in the Settings app, such as *Colours: Gamma*,
-- **Diagnostic**: status text, screen on or standby, updates per second, picture source in use.
+- **Diagnostic**: status text, screen on or standby, updates per second, picture source in use, last stop and memory.
 
 Good to know:
 

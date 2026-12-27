@@ -72,7 +72,7 @@ namespace TizenAmbilight
             catch { s.Dispose(); throw; }
             w._listener = s;
             w.Port = ((IPEndPoint)s.LocalEndPoint).Port;
-            var t = new Thread(w.Loop, 256 * 1024);
+            var t = new Thread(w.Loop, 1024 * 1024);
             t.IsBackground = true;
             t.Name = "web";
             t.Start();

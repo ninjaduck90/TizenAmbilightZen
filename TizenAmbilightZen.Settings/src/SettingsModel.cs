@@ -591,6 +591,14 @@ namespace TizenAmbilight.Settings
             return string.IsNullOrEmpty(url) ? "Starting..." : url + path;
         }
 
+        string LastStopText()
+        {
+            if (!StatusFresh) return "Shown while the service runs.";
+            object o;
+            string s = Status.TryGetValue("last_stop", out o) ? o as string : null;
+            return string.IsNullOrEmpty(s) ? "None" : s;
+        }
+
         string MqttText()
         {
             if (!GetToggle(Find(MqttKey))) return "Off";
@@ -650,6 +658,11 @@ namespace TizenAmbilight.Settings
             {
                 Key = "_status", Title = "Status", Kind = ItemKind.Info, Info = m => m.StatusText(),
                 Help = "What the Ambilight service is doing right now."
+            });
+            general.Items.Add(new SettingItem
+            {
+                Key = "_lastStop", Title = "Last Stop", Kind = ItemKind.Info, Info = m => m.LastStopText(),
+                Help = "When the Ambilight service last ended without being asked to, and why, as far as it is known. The TV is asked to start it again by itself."
             });
             general.Items.Add(new SettingItem
             {
@@ -1153,7 +1166,7 @@ namespace TizenAmbilight.Settings
                 cats.Add(c);
             };
             page("Ambilight", "Switch the light on or off and see what it is doing.",
-                 new[] { "outputEnabled", "_status", "captureBackend", "_restart" }, null);
+                 new[] { "outputEnabled", "_status", "captureBackend", "_restart", "_lastStop" }, null);
             page("LED Strip", "Your WLED controller and how the LEDs run round the screen. Use the Edge Colour Test to line them up.",
                  new[] { "wledIp", "ledCount", "ledsTop", "ledsRight", "ledsBottom", "ledsLeft", "mapOffset", "mapReverse", "_layout", TestKey },
                  new[] { "wledPort" });

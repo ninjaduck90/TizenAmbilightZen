@@ -352,8 +352,9 @@ WLED then reverts to its own stored colour, which is how an ambilight ends up gl
   at every start and logs a warning when it changes, because an OS update can silently change the
   struct layout.
 * **Crashes.** A per-frame try/catch and a global unhandled-exception handler black out the strip and
-  flush the log instead of dying mid-packet. There is no auto-restart: `auto-restart` is off in the
-  manifest.
+  flush the log instead of dying mid-packet. `auto-restart` is on in the
+  manifest, so the TV should start the service again after it ended. *Last Stop* (Ambilight page, also in Home Assistant)
+  shows when and how it ended: `last-run.json` holds a sign of life, written every 30 s, that the next start reads.
 
 ---
 
@@ -378,6 +379,7 @@ its `data/` directory there, so values saved by the single-package build are kep
 | `ui-active` | settings app, every 2 s while open | heartbeat: `open`, or `test` while the edge colour test is on. Older than 6 s counts as closed, so a killed app cannot leave the test pattern on. |
 | `status.json` | service, every 2 s, only while the heartbeat is fresh | state shown in the app (running, power, send rate, errors) |
 | `defaults.json` | service, at startup when it changed | copy of the bundled `res/config.json`, which the settings package cannot read; the app shows these values for settings that are not in `settings.json` |
+| `last-run.json`, `last-stop.json` | service | sign of life of this run; the last unexpected stop and how many there were |
 | `service-error.txt` | service, when startup fails | the exception and the startup stage; the app shows it as the service status. Deleted when the main loop starts. |
 
 The service's I/O thread checks the modification time and size of `settings.json` once per second. On a

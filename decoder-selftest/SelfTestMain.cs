@@ -18,6 +18,37 @@ namespace DecoderSelfTest
         static int _fail;
         static int _pass;
 
+        /// <summary>Last Stop: which ends of the service are reported.</summary>
+        static void LifeSignTests()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "amb-life-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            var now = DateTime.UtcNow;
+            Func<string, string, LifeSign> start = (v, boot) => new LifeSign(dir, v, boot, now.AddMinutes(-13));
+            var a = start("v1", "b1");
+            Check(a.LastStop == "", "last stop: none on the first start", a.LastStop);
+            a.Beat(now, "ppi(auto), Game Mode", true);
+            var b = start("v1", "b1");                                  // killed: nothing noted
+            Check(b.LastStop.Contains("13 min after its start: ended by the TV or crashed") && b.LastStop.Contains("Game Mode") &&
+                  b.LastStop.Contains("Stops so far: 1") && b.LastStop.Length <= 255, "last stop: an end without a word is reported", b.LastStop);
+            b.End(LifeSign.Restart);
+            var c = start("v1", "b1");
+            Check(c.LastStop == b.LastStop, "last stop: Restart Service is not one, the earlier one stays", c.LastStop);
+            c = start("v1", "b2");
+            Check(c.LastStop == b.LastStop, "last stop: nor is a restart of the TV", c.LastStop);
+            c = start("v2", "b2");
+            Check(c.LastStop == b.LastStop, "last stop: nor is an update", c.LastStop);
+            string why = "";
+            try { WledOutput.BuildDrgbMapped(null, 2, 1, 1, 0, 0, false, 1); } catch (Exception e) { why = LifeSign.Reason(e); }
+            c.End(why); c.End("later"); c.Beat(now, "x", true);
+            var d = start("v2", "b3");
+            Check(d.LastStop.Contains("ArgumentNullException at WledOutput.BuildDrgbMapped") && d.LastStop.Contains("Stops so far: 2") && d.LastStop.Length <= 255,
+                  "last stop: an error is named, also after a restart of the TV, and the first reason counts", d.LastStop);
+            File.WriteAllText(Path.Combine(dir, LifeSign.RunFile), "{ broken");
+            Check(start("v2", "b3").LastStop == d.LastStop, "last stop: a damaged file does no harm", "");
+            Directory.Delete(dir, true);
+        }
+
         /// <summary>Light Off on Still Picture: when a picture counts as still.</summary>
         static void StillPictureTests()
         {
@@ -736,6 +767,7 @@ namespace DecoderSelfTest
                 GateRun("-4:60 -1:0.7 0:3", out due, out held);
                 Check(held > 2.8, "gate: a preview just after a film ended is held", held.ToString());
                 StillPictureTests();
+                LifeSignTests();
                 var g = new PlaneGate(); var t0 = new DateTime(2026, 1, 1);
                 g.Note(-1, t0); Check(g.MaxWaitMs(t0) == 500, "gate: slow polling in a menu", "");
                 g.Note(-4, t0.AddSeconds(5)); Check(g.MaxWaitMs(t0.AddSeconds(5)) == 100, "gate: quick polling while rc=-4 is confirmed", "");

@@ -16,7 +16,7 @@ updates and apply to the LED strip within about a second. The key in `code` is t
 
 | Page | What is on it |
 |---|---|
-| **Ambilight** | on/off, status, picture source, Restart Service |
+| **Ambilight** | on/off, status, picture source, Restart Service, Last Stop |
 | **LED Strip** | WLED address, LED count, LEDs per edge, start position, direction, Edge Colour Test |
 | **Colours** | Colour Style, Yellow Correction, White Balance; advanced: brightness curve, Colour, Colour Blend, Black Level for both paths |
 | **HDMI / PS5** | Style, Colour Areas, Edge Depth, black bars, HDR, Dim Paused Picture, Light Off on Still Picture; advanced: the single motion values |
@@ -35,7 +35,7 @@ stay as they are.
 
 ## Ambilight page
 
-**Ambilight** (`outputEnabled`) switches the light, **Restart Service** starts the service again. **Picture Source**
+**Ambilight** (`outputEnabled`) switches the light, **Restart Service** starts the service again. **Last Stop** shows when the service last ended without being asked to. **Picture Source**
 (`captureBackend`): *Video (recommended)* reads the picture and changes to the hardware sampler by itself for protected
 apps. *Hardware Sampler* uses only the measuring points, for older TVs where Video stays dark.
 

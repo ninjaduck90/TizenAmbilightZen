@@ -59,6 +59,11 @@ namespace TizenAmbilight
             Environment.Exit(0);
         }
 
+        static volatile LifeSign _life;     // set once the settings are read
+        /// <summary>The service is about to end: keep the reason for "Last Stop".</summary>
+        public static void NoteEnd(string why) { LifeSign l = _life; if (l != null) l.End(why); }
+        static string LastStopText { get { LifeSign l = _life; return l == null ? "" : l.LastStop; } }
+
         /// <summary>Persist the log tail. The fatal handler calls this so the last lines survive a
         /// crash - they are usually the only evidence of what went wrong.</summary>
         public static void FlushLog()
