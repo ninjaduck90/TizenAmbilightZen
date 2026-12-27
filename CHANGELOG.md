@@ -4,6 +4,29 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [1.5.0] - 2026-12-27
+
+### Added
+- **MQTT for Home Assistant** (page *MQTT*, off by default): the TV appears in Home Assistant by itself as one device
+  with a control for every light setting, plus on/off, pause and status. Off means no thread and no connection; on, it runs on its own
+  low-priority thread that the light never waits for. Access settings and the WLED address cannot be
+  changed that way. Guide: [docs/mqtt.md](docs/mqtt.md). New keys `mqttEnabled`, `mqttHost`, `mqttPort`, `mqttUser`,
+  `mqttPassword`, `mqttId`.
+- The Settings app can take text with the TV's on-screen keyboard (MQTT user name and password).
+
+### Changed
+- The page list in the Settings app is a little tighter, so that all ten pages fit above the status line.
+- Telemetry no longer carries the fields of the screenshot path (`requested_*`, `compress_type`,
+  `capture_dir`, `last_file_bytes`, `mean_decode_ms` and similar).
+- Greyed-out settings say why and what frees them, for example *Set by Colour Style: Natural*, in the Settings app and
+  the Web Panel.
+
+### Removed
+- **Picture Source *Screenshot (legacy)*** (`captureBackend: "file"`), a leftover of the original project: it stood
+  still while a film was playing. With it went the PNG and JPEG decoders, the keys `requestWidth`, `requestHeight`,
+  `compressType` and `jpegQuality`, and the control token `backend=1`. A TV that still has it stored uses
+  *Video (recommended)* after the update; nothing needs to be changed.
+
 ## [1.4.0] - 2026-12-27
 
 ### Added

@@ -20,7 +20,7 @@ namespace TizenAmbilight.Settings
         /// <summary>The original TizenAmbilight service, whose settings can be imported once.</summary>
         const string LegacyServiceAppId = "dev.ritwickverma.TizenAmbilight";
         const float PageX = 680, ListY = 230, ListH = 616, HelpY = 876;
-        const float CatY = 250, CatH = 84;
+        const float CatY = 240, CatH = 72;         // ten pages above the status line
 
         sealed class Page
         {
@@ -284,7 +284,9 @@ namespace TizenAmbilight.Settings
             else
             {
                 _help.TextColor = Theme.Hex(Theme.TextSecondary);
-                _help.Text = _inItems ? (page.Rows[_itemIndex[_cat]].Item.Help ?? "") : _model.Categories[_cat].Description;
+                SettingItem it = _inItems ? page.Rows[_itemIndex[_cat]].Item : null;
+                Block block = it != null ? _model.BlockOf(it) : null;
+                _help.Text = it == null ? _model.Categories[_cat].Description : (block != null ? block + "\n" : "") + it.Help;
             }
             bool fresh = _model.StatusFresh;
             _statusDot.BackgroundColor = Theme.Hex(fresh ? Theme.Positive : Theme.Negative);
@@ -336,7 +338,7 @@ namespace TizenAmbilight.Settings
         void OnKey(object sender, Window.KeyEventArgs e)
         {
             if (e.Key.State != Key.StateType.Down) return;
-            string k = KeyNames.Normalise(e.Key.KeyPressedName);
+            string k = _popup != null ? _popup.Name(e.Key.KeyPressedName) : KeyNames.Normalise(e.Key.KeyPressedName);
             if (_popup != null)
             {
                 if (!_popup.Key(k)) CloseTopPopup();
@@ -379,7 +381,11 @@ namespace TizenAmbilight.Settings
                     Changed();
                     break;
                 case ItemKind.Number: Open(new NumberPopup(_model, it, Changed)); break;
-                case ItemKind.Ip: Open(new IpPopup(_model, it, () => { Changed(); RestartService(); })); break;
+                // only a new WLED address needs a restart
+                case ItemKind.Ip: Open(new IpPopup(_model, it, () => { Changed(); if (it.Key == "wledIp") RestartService(); })); break;
+                case ItemKind.Text:
+                    OpenText(it);
+                    break;
                 case ItemKind.Pin: Open(new PinPopup(_model, it, Changed)); break;
                 case ItemKind.Choice: Open(new ChoicePopup(_model, it, Changed)); break;
                 case ItemKind.Action:
@@ -427,7 +433,7 @@ namespace TizenAmbilight.Settings
                     if (it.Key == "_reset")
                         Open(new ConfirmPopup("Reset Settings",
                             "Every setting changed here goes back to the value installed with the app, " +
-                            "and the Web Panel and the API are turned off. The LED strip updates straight away.", "Reset", () => { _model.Reset(); Changed(); }));
+                            "and the Web Panel, the API and MQTT are turned off. The LED strip updates straight away.", "Reset", () => { _model.Reset(); Changed(); }));
                     break;
             }
         }
@@ -436,6 +442,24 @@ namespace TizenAmbilight.Settings
         {
             Refresh();
             Heartbeat();
+        }
+
+        /// <summary>The on-screen keyboard is the TV's; where it does not work, say how else to do it.</summary>
+        void OpenText(SettingItem it)
+        {
+            try
+            {
+                var p = new TextPopup(_model, it, Changed);
+                Open(p);
+                p.Edit();
+            }
+            catch (Exception e)
+            {
+                Tizen.Log.Warn("AMBSET", "keyboard: " + e.GetType().Name + ": " + e.Message);
+                try { if (_popup is TextPopup) CloseTopPopup(); } catch { _popup = null; }
+                Open(new ConfirmPopup(it.Title, "The TV's keyboard cannot be opened here. Turn on the Web Panel instead, open its address in a " +
+                    "browser and go to the page MQTT there.", "OK", () => { }, true));
+            }
         }
 
         void Open(Popup p)

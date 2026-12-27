@@ -1,6 +1,6 @@
 <Project Sdk="Tizen.NET.Sdk/1.1.9">
 
-  <!-- Standalone real-frame ambilight. Tizen .NET, ZERO NuGet dependencies: the decoders, the
+  <!-- Standalone real-frame ambilight. Tizen .NET, ZERO NuGet dependencies: the
        JSON reader/writer and the capture P/Invoke are all first-party code. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

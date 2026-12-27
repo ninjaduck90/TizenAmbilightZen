@@ -1,16 +1,17 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Text;
 using TizenAmbilight;
 using TizenAmbilight.Settings;
 
 namespace DecoderSelfTest
 {
     /// <summary>
-    /// Runs the SAME decoder the TV app uses and byte-compares its output against PNGs produced
-    /// by a completely independent implementation (a hand-written Python/zlib encoder that also
-    /// emits the expected decoded bytes). Exits non-zero if anything fails.
+    /// Runs the SAME source files the TV app uses on a computer: zones, colours, packets, settings,
+    /// web panel, API and MQTT. Exits non-zero if anything fails.
     /// </summary>
     static class SelfTestMain
     {
@@ -25,96 +26,8 @@ namespace DecoderSelfTest
 
         static int Main(string[] args)
         {
-            string dataDir = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "testdata");
-            if (!Directory.Exists(dataDir))
-                dataDir = Path.Combine(Directory.GetCurrentDirectory(), "testdata");
-            dataDir = Path.GetFullPath(dataDir);
-
-            Console.WriteLine("== TizenAmbilight PNG decoder self-test ==");
-            Console.WriteLine("testdata: " + dataDir);
-            Console.WriteLine();
-
-            // ============================================================ 1. PNG decode vs reference
-            Console.WriteLine("[1] PNG decode vs independent reference encoder");
-            string manifestPath = Path.Combine(dataDir, "manifest.json");
-            Check(File.Exists(manifestPath), "manifest.json present", manifestPath);
-            string manifest = File.ReadAllText(manifestPath);
-
-            var names = new List<string>();
-            int mp = 0;
-            while (true)
-            {
-                int a = manifest.IndexOf("\"name\"", mp, StringComparison.Ordinal);
-                if (a < 0) break;
-                int q1 = manifest.IndexOf('"', manifest.IndexOf(':', a) + 1);
-                int q2 = manifest.IndexOf('"', q1 + 1);
-                names.Add(manifest.Substring(q1 + 1, q2 - q1 - 1));
-                mp = q2 + 1;
-            }
-            Check(names.Count >= 5, "manifest lists test cases", names.Count + " cases");
-
-            foreach (string name in names)
-            {
-                string pngPath = Path.Combine(dataDir, name + ".png");
-                string rgbaPath = Path.Combine(dataDir, name + ".rgba");
-                if (!File.Exists(pngPath) || !File.Exists(rgbaPath))
-                {
-                    Check(false, name, "missing png or rgba");
-                    continue;
-                }
-
-                byte[] expected = File.ReadAllBytes(rgbaPath);
-                var sw = Stopwatch.StartNew();
-                PngImage img;
-                try { img = PngDecoder.DecodeFile(pngPath); }
-                catch (Exception e) { Check(false, name, "decode threw " + e.GetType().Name + ": " + e.Message); continue; }
-                sw.Stop();
-
-                if (img.Rgba.Length != expected.Length)
-                {
-                    Check(false, name, "decoded " + img.Rgba.Length + " bytes, expected " + expected.Length);
-                    continue;
-                }
-
-                int firstDiff = -1;
-                for (int i = 0; i < expected.Length; i++)
-                    if (img.Rgba[i] != expected[i]) { firstDiff = i; break; }
-
-                bool ok = firstDiff < 0;
-                string detail = img.Width + "x" + img.Height + " " + expected.Length + " bytes, " +
-                                sw.Elapsed.TotalMilliseconds.ToString("0.00") + " ms";
-                if (!ok) detail += ", FIRST DIFF at byte " + firstDiff + ": got 0x" +
-                                   img.Rgba[firstDiff].ToString("x2") + " want 0x" + expected[firstDiff].ToString("x2");
-                Check(ok, name, detail);
-            }
-
-            // ============================================================ 2. embedded in-app self-test
-            Console.WriteLine();
-            Console.WriteLine("[2] embedded in-app self-test (the exact string the TV reports at startup)");
-            string verdict = PngSelfTest.Run();
-            Check(verdict.StartsWith("PASS"), "PngSelfTest.Run()", verdict);
-
-            // ============================================================ 3. negative cases
-            Console.WriteLine();
-            Console.WriteLine("[3] decoder must reject what it does not support");
-            {
-                byte[] good = File.ReadAllBytes(Path.Combine(dataDir, names[0] + ".png"));
-
-                byte[] badSig = (byte[])good.Clone();
-                badSig[1] = 0x00;
-                Check(Throws(() => PngDecoder.Decode(badSig)), "corrupt signature rejected", "signature byte 1 zeroed");
-
-                byte[] trunc = new byte[good.Length / 2];
-                Array.Copy(good, trunc, trunc.Length);
-                Check(Throws(() => PngDecoder.Decode(trunc)), "truncated file rejected", trunc.Length + " of " + good.Length + " bytes");
-
-                Check(Throws(() => PngDecoder.Decode(new byte[] { 1, 2, 3 })), "runt buffer rejected", "3 bytes");
-
-                // bit depth 16 -> must be refused (colour type 6, bit depth 16 is legal PNG, unsupported here)
-                byte[] depth16 = (byte[])good.Clone();
-                depth16[24] = 16;   // IHDR: 8 sig + 4 len + 4 type + 4 w + 4 h + bitdepth at offset 24
-                Check(Throws(() => PngDecoder.Decode(depth16)), "bit depth 16 rejected", "IHDR bit depth patched to 16");
-            }
+            string root = Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..");   // the repository
+            if (!File.Exists(Path.Combine(root, "AGENTS.md"))) root = Path.Combine(Directory.GetCurrentDirectory(), "..");
 
             // ============================================================ 4. zone layout
             Console.WriteLine();
@@ -141,33 +54,40 @@ namespace DecoderSelfTest
                   layout.BandY >= 0.06 * 540 && layout.BandY <= 0.10 * 540,
                   "band sits inside the requested 6-10% range", "inward from the edge");
 
-            // left band pure red, everything else black: every LEFT zone must read exactly red
+            // left band red, everything else black: every LEFT zone must read the band, and nothing else
             {
-                var img = SolidImage(100, 100, 0, 0, 0);
-                for (int y = 0; y < 100; y++)
-                    for (int x = 0; x < new ZoneLayout(100, 100, 73, 0.08).BandX; x++)
-                        SetPixel(img, x, y, 255, 0, 0);
-
                 var l2 = new ZoneLayout(100, 100, 73, 0.08);
-                ZoneColors c = l2.Extract(img);
-                bool allRed = true;
+                byte[] y = new byte[100 * 100], c = new byte[100 * 50];
+                for (int i = 0; i < c.Length; i++) c[i] = 128;
+                for (int row = 0; row < 100; row++)
+                    for (int x = 0; x < l2.BandX; x++) y[row * 100 + x] = 54;
+                for (int row = 0; row < 50; row++)
+                    for (int x = 0; x < l2.BandX; x += 2) { c[row * 100 + x] = 99; c[row * 100 + x + 1] = 255; }   // U, V of red
+
+                Func<ZoneColors> read = () =>
+                {
+                    var o = new ZoneColors(l2.Total);
+                    o.CopyFrom(l2.ExtractYuv(y, c, 100, 100, 1.0, 1.0, 1.0, 1.0, false, true));   // the result buffer is reused
+                    return o;
+                };
+                ZoneColors before = read();
+                bool left = true, right = true;
                 for (int i = 0; i < l2.Total; i++)
                 {
-                    if (l2.Zones[i].Edge != "left") continue;
-                    if (c.R[i] != 255 || c.G[i] != 0 || c.B[i] != 0) { allRed = false; break; }
+                    if (l2.Zones[i].Edge == "left") left &= before.R[i] > 240 && before.G[i] < 15 && before.B[i] < 15;
+                    if (l2.Zones[i].Edge == "right") right &= before.R[i] == 0 && before.G[i] == 0 && before.B[i] == 0;
                 }
-                Check(allRed, "every left-edge zone reads the left border band exactly (255,0,0)",
-                      "left zones = " + l2.LeftCount);
+                int l0 = Array.FindIndex(l2.Zones, zn => zn.Edge == "left");
+                Check(left && right, "every left-edge zone reads the red left band, every right-edge zone stays black",
+                      "left = " + before.R[l0] + "," + before.G[l0] + "," + before.B[l0]);
 
-                // and the image CENTRE must never be sampled: make the centre white, re-extract,
-                // and confirm no zone changes.
-                for (int y = 30; y < 70; y++)
-                    for (int x = 30; x < 70; x++)
-                        SetPixel(img, x, y, 255, 255, 255);
-                ZoneColors c2 = l2.Extract(img);
+                // the image CENTRE must never be sampled: paint it white, nothing may change
+                for (int row = 30; row < 70; row++)
+                    for (int x = 30; x < 70; x++) y[row * 100 + x] = 255;
+                ZoneColors after = read();
                 bool unchanged = true;
                 for (int i = 0; i < l2.Total; i++)
-                    if (c.R[i] != c2.R[i] || c.G[i] != c2.G[i] || c.B[i] != c2.B[i]) { unchanged = false; break; }
+                    if (before.R[i] != after.R[i] || before.G[i] != after.G[i] || before.B[i] != after.B[i]) { unchanged = false; break; }
                 Check(unchanged, "centre pixels are never sampled (centre painted white, no zone changed)", "");
             }
 
@@ -226,241 +146,6 @@ namespace DecoderSelfTest
                       d.ToString("0.0000"));
             }
 
-            // ============================================================ 7. JPEG decoder (v3)
-            // v3's only new risk is the baseline JPEG decoder. It is proved here against
-            // libjpeg-turbo by way of Pillow: gen_jpeg_testdata.py encodes real JPEGs and stores
-            // PILLOW'S OWN decode as the reference, so the C# decoder is compared to a foreign
-            // implementation's pixels, never to a hand-written expectation. Every case reports
-            // its maximum per-channel error; only a re-encode could hide a bug, and nothing here
-            // re-encodes.
-            Console.WriteLine();
-            Console.WriteLine("[7] baseline JPEG decoder vs Pillow (libjpeg-turbo)");
-            {
-                string jmPath = Path.Combine(dataDir, "jpeg_manifest.json");
-                Check(File.Exists(jmPath), "jpeg_manifest.json present", jmPath);
-                List<Dictionary<string, string>> jcases = ParseCases(File.ReadAllText(jmPath));
-                Check(jcases.Count >= 10, "jpeg manifest lists cases", jcases.Count + " cases");
-
-                // Gate values. MEASURED worst case across all 12 cases is 3 (see the per-case
-                // lines above); the gate is one LSB above that so a different libjpeg-turbo
-                // rounding build cannot fail the suite, while a genuine decoder bug (wrong zigzag,
-                // wrong dequant, wrong DC prediction, wrong edge handling, wrong upsampling) is
-                // orders of magnitude too big to slip through.
-                const int MaxErrGate = 4;          // per-channel maximum
-                const double MeanErrGate = 0.5;    // per-channel mean
-                int worstMax = 0;
-                string worstCase = "";
-                long fullMs = 0;
-
-                foreach (Dictionary<string, string> jc in jcases)
-                {
-                    string nm = jc["name"];
-                    string jpg = Path.Combine(dataDir, jc["file"]);
-                    string rpath = Path.Combine(dataDir, jc["reference"]);
-                    if (!File.Exists(jpg) || !File.Exists(rpath))
-                    {
-                        Check(false, nm, "missing jpg or reference rgba");
-                        continue;
-                    }
-                    byte[] expected = File.ReadAllBytes(rpath);
-                    int ew = int.Parse(jc["width"]), eh = int.Parse(jc["height"]);
-                    if (expected.Length != ew * eh * 4)
-                    {
-                        Check(false, nm, "reference is " + expected.Length + " bytes, expected " + (ew * eh * 4));
-                        continue;
-                    }
-
-                    var sw = Stopwatch.StartNew();
-                    PngImage img;
-                    try { img = JpegDecoder.DecodeFile(jpg); }
-                    catch (Exception e)
-                    {
-                        Check(false, nm, "decode threw " + e.GetType().Name + ": " + e.Message);
-                        continue;
-                    }
-                    sw.Stop();
-                    fullMs += (long)sw.Elapsed.TotalMilliseconds;
-
-                    string desc = JpegDecoder.LastInfo != null ? JpegDecoder.LastInfo.Describe() : "";
-
-                    if (img.Width != ew || img.Height != eh)
-                    {
-                        Check(false, nm, "decoded " + img.Width + "x" + img.Height + ", expected " + ew + "x" + eh);
-                        continue;
-                    }
-
-                    int maxErr = 0, firstBad = -1;
-                    long sum = 0;
-                    long chan = (long)ew * eh * 3;
-                    for (int i = 0; i < expected.Length; i++)
-                    {
-                        if ((i & 3) == 3)
-                        {
-                            if (img.Rgba[i] != 255) { maxErr = 256; firstBad = i; break; }
-                            continue;
-                        }
-                        int d = Math.Abs(img.Rgba[i] - expected[i]);
-                        if (d > maxErr) maxErr = d;
-                        if (d > 0 && firstBad < 0) firstBad = i;
-                        sum += d;
-                    }
-                    double mean = chan > 0 ? (double)sum / chan : 0.0;
-                    if (maxErr > worstMax) { worstMax = maxErr; worstCase = nm; }
-
-                    // Optional forensic dump: JPEG_DUMP=1 writes our decode next to Pillow's so a
-                    // disagreement can be localised in a second tool instead of guessed at.
-                    if (Environment.GetEnvironmentVariable("JPEG_DUMP") == "1")
-                        File.WriteAllBytes(Path.Combine(dataDir, nm + ".ours.rgba"), img.Rgba);
-
-                    bool ok = maxErr <= MaxErrGate && mean <= MeanErrGate;
-                    string detail = "max=" + maxErr + " mean=" + mean.ToString("0.0000") +
-                                    (maxErr >= 0 && firstBad >= 0
-                                        ? " first_diff@" + firstBad + " got " + img.Rgba[firstBad] +
-                                          " want " + expected[firstBad]
-                                        : " (bit-exact)") +
-                                    "  " + sw.Elapsed.TotalMilliseconds.ToString("0.00") + "ms  " + desc;
-                    Check(ok, nm, detail);
-                }
-
-                Check(worstMax <= MaxErrGate, "worst-case per-channel error across ALL jpeg cases",
-                      "max=" + worstMax + " on " + worstCase + " (gate " + MaxErrGate + ")");
-                Console.WriteLine("      max per-channel error vs Pillow: " + worstMax +
-                                  " (worst case " + worstCase + "); total full-decode time for all cases " +
-                                  fullMs + " ms");
-
-                // ---- the fast path: zone colours must be BIT-IDENTICAL to the full decode ----
-                // JpegOptions.ForBorder skips the IDCT only for blocks that lie entirely outside
-                // the border ring ZoneEngine samples, so this is not a tolerance test — it must
-                // come out exactly equal, on every case, or the optimisation is not shippable.
-                // The DC-only whole-frame variant is reported separately because it IS an
-                // approximation and is NOT the mode that ships.
-                Console.WriteLine();
-                Console.WriteLine("[8] JPEG fast path (skipped interior IDCT) vs full decode, by zone colour");
-                {
-                    int fastCases = 0, fastBad = 0, worstDcMax = 0;
-                    double worstDcMean = 0;
-                    long ringFastMs = 0, fullDecodeMs = 0, blocksFull = 0, blocksSkipped = 0;
-                    int oddExact = 0;
-
-                    foreach (Dictionary<string, string> jc in jcases)
-                    {
-                        string jpg = Path.Combine(dataDir, jc["file"]);
-                        if (!File.Exists(jpg)) continue;
-
-                        var fsw = Stopwatch.StartNew();
-                        PngImage full = JpegDecoder.DecodeFile(jpg);
-                        fsw.Stop();
-                        fullDecodeMs += (long)fsw.Elapsed.TotalMilliseconds;
-                        var jlayout = new ZoneLayout(full.Width, full.Height, 73, 0.08);
-                        ZoneColors zFull = jlayout.Extract(full);
-
-                        var opt = JpegOptions.ForBorder(jlayout.BandX, jlayout.BandY);
-                        double best = double.MaxValue;
-                        PngImage fast = null;
-                        for (int rep = 0; rep < 3; rep++)
-                        {
-                            var sw = Stopwatch.StartNew();
-                            PngImage f = JpegDecoder.DecodeFile(jpg, opt);
-                            sw.Stop();
-                            if (sw.Elapsed.TotalMilliseconds < best) { best = sw.Elapsed.TotalMilliseconds; fast = f; }
-                        }
-                        JpegFrameInfo fi = JpegDecoder.LastInfo;
-                        ZoneColors zFast = jlayout.Extract(fast);
-
-                        int dmax = 0;
-                        for (int i = 0; i < zFull.Count; i++)
-                        {
-                            dmax = Math.Max(dmax, Math.Abs(zFull.R[i] - zFast.R[i]));
-                            dmax = Math.Max(dmax, Math.Abs(zFull.G[i] - zFast.G[i]));
-                            dmax = Math.Max(dmax, Math.Abs(zFull.B[i] - zFast.B[i]));
-                        }
-                        fastCases++;
-                        if (dmax == 0) oddExact++; else fastBad++;
-                        if (fi != null) { blocksFull += fi.BlocksDecoded; blocksSkipped += fi.BlocksSkipped; }
-                        ringFastMs += (long)best;
-
-                        // whole-frame DC-only: an approximation, measured rather than gated
-                        PngImage dcIm = JpegDecoder.DecodeFile(jpg, JpegOptions.ForBorder(0, 0));
-                        ZoneColors zDc = jlayout.Extract(dcIm);
-                        int dmaxDc = 0;
-                        long sDc = 0;
-                        for (int i = 0; i < zFull.Count; i++)
-                        {
-                            int dr = Math.Abs(zFull.R[i] - zDc.R[i]);
-                            int dg = Math.Abs(zFull.G[i] - zDc.G[i]);
-                            int db = Math.Abs(zFull.B[i] - zDc.B[i]);
-                            dmaxDc = Math.Max(dmaxDc, Math.Max(dr, Math.Max(dg, db)));
-                            sDc += dr + dg + db;
-                        }
-                        double meanDc = (double)sDc / (zFull.Count * 3);
-                        if (dmaxDc > worstDcMax) { worstDcMax = dmaxDc; worstDcMean = meanDc; }
-
-                        Console.WriteLine("      " + jc["name"].PadRight(28) +
-                                          " ring " + jlayout.BandX + "x" + jlayout.BandY +
-                                          ": zone delta max=" + dmax +
-                                          "  fast=" + best.ToString("0.0") + "ms" +
-                                          "  (idct " + (fi != null ? fi.BlocksDecoded : -1) +
-                                          ", dc-only " + (fi != null ? fi.BlocksSkipped : -1) + ")");
-                    }
-
-                    Check(fastCases > 0 && fastBad == 0,
-                          "border-ring fast path: zone colours identical to a full decode on EVERY case",
-                          oddExact + "/" + fastCases + " cases exact (max zone delta 0 across 73 zones)");
-                    Check(blocksSkipped > 0,
-                          "fast path really skips interior IDCT work (not a silent full decode)",
-                          blocksFull + " full-idct / " + blocksSkipped + " dc-only blocks total");
-                    Console.WriteLine("      whole-frame DC-only (worst case, NOT the shipped mode): " +
-                                      "max zone delta " + worstDcMax + ", mean " + worstDcMean.ToString("0.00"));
-                    Console.WriteLine("      totals: " + blocksFull + " blocks full-IDCT vs " +
-                                      blocksSkipped + " DC-only for the ring (" +
-                                      (100.0 * blocksSkipped / Math.Max(1.0, blocksFull + blocksSkipped)).ToString("0.0") +
-                                      "% of blocks skipped); ring fast-decode " + ringFastMs +
-                                      " ms vs full decode " + fullDecodeMs + " ms over " + fastCases + " cases");
-                }
-
-                // ---- must-refuse cases ----
-                Console.WriteLine();
-                Console.WriteLine("[9] JPEG decoder refuses what it does not implement");
-                {
-                    string cmyk = Path.Combine(dataDir, "jpeg_cmyk_32x32.jpg");
-                    Check(File.Exists(cmyk), "4-component CMYK test file present", cmyk);
-                    Check(Throws(() => JpegDecoder.DecodeFile(cmyk)),
-                          "4-component CMYK JPEG refused (not silently mis-decoded)",
-                          "jpeg_cmyk_32x32.jpg");
-
-                    string prog = Path.Combine(dataDir, "probe_progressive_300x200.jpg");
-                    Check(File.Exists(prog), "progressive test file present", prog);
-                    Check(Throws(() => JpegDecoder.DecodeFile(prog)),
-                          "progressive (SOF2) JPEG refused", "probe_progressive_300x200.jpg");
-
-                    string png = Path.Combine(dataDir, "probe_real.png");
-                    Check(Throws(() => JpegDecoder.DecodeFile(png)),
-                          "a PNG handed to the JPEG decoder is refused", "probe_real.png");
-
-                    Check(Throws(() => JpegDecoder.Decode(new byte[] { 0xFF, 0xD8, 0x00 })),
-                          "truncated JPEG refused", "3 bytes");
-
-                    byte[] full = File.ReadAllBytes(Path.Combine(dataDir, "jpeg_q90_480x270.jpg"));
-                    byte[] cut = new byte[full.Length / 3];
-                    Array.Copy(full, cut, cut.Length);
-                    Check(Throws(() => JpegDecoder.Decode(cut)),
-                          "JPEG truncated to a third refused", cut.Length + " of " + full.Length + " bytes");
-
-                    byte[] noSof = (byte[])full.Clone();
-                    // corrupt the SOF0 precision byte so the frame is no longer 8-bit baseline
-                    for (int i = 2; i < noSof.Length - 4; i++)
-                    {
-                        if (noSof[i] == 0xFF && noSof[i + 1] == 0xC0)
-                        {
-                            noSof[i + 4] = 12;   // precision 12
-                            break;
-                        }
-                    }
-                    Check(Throws(() => JpegDecoder.Decode(noSof)),
-                          "12-bit precision (SOF0 precision=12) refused", "precision patched");
-                }
-            }
-
             // ============================================================ 10. zone -> LED mapping
             Console.WriteLine();
             Console.WriteLine("[10] DRGB zone -> LED mapping (offset, reverse, black tail)");
@@ -508,7 +193,7 @@ namespace DecoderSelfTest
                 ConfigFile.Set(nanStr);
                 Check(!ConfigFile.TryGetDouble("a", out dv), "\"NaN\" string is refused as a number", "");
 
-                string example = Path.GetFullPath(Path.Combine(dataDir, "..", "..", "TizenAmbilightZen", "config.example.json"));
+                string example = Path.GetFullPath(Path.Combine(root, "TizenAmbilightZen", "config.example.json"));
                 bool exOk = false; string exErr = "";
                 try { exOk = ConfigFile.Parse(File.ReadAllText(example)).ContainsKey("wledIp"); }
                 catch (Exception e) { exErr = e.Message; }
@@ -991,8 +676,11 @@ namespace DecoderSelfTest
                     try { Directory.Delete(tmp, true); } catch { }
                 }
             }
+            OldPictureSource();
+            GreyedOutReasons();
             WebPanelTests();
             WebApiTests();
+            MqttTests();
             // ---- when the strip may light: menu, film, previews, gaps ----
             {
                 // GateRun: "rc:seconds" steps, asked every 0.1 s. Returns when the sampler was due and how long
@@ -1052,57 +740,72 @@ namespace DecoderSelfTest
             }
         }
 
+        /// <summary>captureBackend "file" (the screenshot path up to 1.4.0) in an old settings.json: Video everywhere.
+        /// The service maps it in Config.cs.</summary>
+        static void OldPictureSource()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "amb-source-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string file = Path.Combine(dir, "settings.json"), defaults = Path.Combine(dir, UserSettings.DefaultsFileName);
+                File.WriteAllText(file, "{\"captureBackend\": \"file\", \"requestWidth\": 640, \"ledCount\": 68}");
+                var m = new SettingsModel(dir, defaults);
+                SettingItem it = m.Find("captureBackend");
+                Check(it.Choices.Length == 2 && m.GetString(it) == "video_plane" && m.Format(it) == it.ChoiceLabels[0],
+                      "old picture source \"file\" is shown as Video on the TV", m.Format(it));
+                var web = new WebSettings(dir, defaults, null);
+                Check(web.Values().Contains("\"captureBackend\":[\"video_plane\"") && web.MqttState().Contains("\"captureBackend\":\"" + it.ChoiceLabels[0] + "\""),
+                      "old picture source \"file\" is Video in the browser and in Home Assistant", web.MqttState());
+                Check(web.Set("captureBackend", "file") != null && web.MqttSet("captureBackend", "Screenshot (legacy)") != null,
+                      "the removed picture source can no longer be chosen", "");
+                string sampler = web.Set("captureBackend", "ppi");
+                m.Sync();
+                Check(sampler == null && m.GetString(it) == "ppi" && m.GetNumber(m.Find("ledCount")) == 68, "from there the hardware sampler can be chosen, the other values stay", sampler ?? "");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        /// <summary>A greyed-out setting says why, and names a setting the user finds on the same page.</summary>
+        static void GreyedOutReasons()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "amb-why-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            try
+            {
+                string defaults = Path.Combine(dir, UserSettings.DefaultsFileName);
+                var m = new SettingsModel(dir, defaults);
+                Func<string, string> why = k => { Block b = m.BlockOf(m.Find(k)); return b == null ? "" : b.ToString(); };
+                Action<string, string> pick = (k, v) => m.SetString(m.Find(k), v);
+                pick("colourPreset", "1"); pick("videoPreset", "2"); pick("ppiPreset", "4");
+                Check(why("saturation") == "Set by Colour Style: Natural. Choose Custom there to set it yourself." && why("gamma") == why("saturation") &&
+                      why("alpha").StartsWith("Set by Style: Balanced.") && why("ppiAlpha").StartsWith("Set by Style: Responsive.") &&
+                      why("webPin") == "Web Panel is off. Turn it on first." && why("_apiNewToken") == "Local API is off. Turn it on first." && why("yellowFix") == "",
+                      "greyed-out settings say why", why("saturation"));
+                int n = 0; string astray = "";
+                foreach (var c in m.Categories)
+                    foreach (var it in c.Items)
+                    {
+                        Block b = m.BlockOf(it);
+                        if (b == null) continue;
+                        n++;
+                        if (!c.Items.Exists(o => o != it && !o.Advanced && b.Why.Contains(o.Title))) astray += it.Key + " ";
+                    }
+                Check(n == 16 && astray == "", "the reason names a setting that is visible on the same page", n + " " + astray);
+                string web = new WebSettings(dir, defaults, null).Values();
+                Check(web.Contains("\"Set by Colour Style: Natural. Choose") && web.Contains("\"yellowFix\":[0,\"Off\",null,"), "the web panel gets the reason too", "");
+                pick("colourPreset", "0"); m.SetToggle(m.Find("adaptiveGamma"), true);
+                Check(why("saturation") == "" && why("gamma") == "Auto Brightness is on. Turn it off to use this setting.", "Gamma names Auto Brightness once the style is Custom", why("gamma"));
+                m.SetToggle(m.Find("adaptiveGamma"), false);
+                Check(why("gamma") == "", "and is free when that is off", "");
+            }
+            finally { try { Directory.Delete(dir, true); } catch { } }
+        }
+
         static bool Throws(Action a)
         {
             try { a(); return false; }
             catch { return true; }
-        }
-
-        /// <summary>Pull the {name, file, reference, width, height, bytes} records out of a test
-        /// manifest. The generator writes one flat object per case with those keys first, followed
-        /// by nested objects, so a first-hit scan over each {...} body is exact and does not need a
-        /// JSON library in the harness.</summary>
-        static List<Dictionary<string, string>> ParseCases(string json)
-        {
-            var list = new List<Dictionary<string, string>>();
-            if (json == null) return list;
-            int i = json.IndexOf("\"cases\"", StringComparison.Ordinal);
-            if (i < 0) i = 0;
-            string[] keys = { "name", "file", "reference", "width", "height", "bytes" };
-            while (true)
-            {
-                int a = json.IndexOf('{', i);
-                if (a < 0) break;
-                int b = json.IndexOf('}', a);
-                if (b < 0) break;
-                string body = json.Substring(a + 1, b - a - 1);
-                var d = new Dictionary<string, string>();
-                foreach (string key in keys)
-                {
-                    int k = body.IndexOf("\"" + key + "\"", StringComparison.Ordinal);
-                    if (k < 0) continue;
-                    int c = body.IndexOf(':', k);
-                    if (c < 0) continue;
-                    c++;
-                    while (c < body.Length && body[c] == ' ') c++;
-                    if (c < body.Length && body[c] == '"')
-                    {
-                        int e = body.IndexOf('"', c + 1);
-                        if (e < 0) continue;
-                        d[key] = body.Substring(c + 1, e - c - 1);
-                    }
-                    else
-                    {
-                        int e = c;
-                        while (e < body.Length && (char.IsDigit(body[e]) || body[e] == '-')) e++;
-                        d[key] = body.Substring(c, e - c);
-                    }
-                }
-                if (d.ContainsKey("name")) list.Add(d);
-                i = b + 1;
-                if (i >= json.Length) break;
-            }
-            return list;
         }
 
         // ---------------------------------------------------------------- web panel
@@ -1369,19 +1072,178 @@ namespace DecoderSelfTest
             finally { if (w != null) w.Stop(); ConfigFile.SetUser(null); try { Directory.Delete(dir, true); } catch { } }
         }
 
-        static PngImage SolidImage(int w, int h, byte r, byte g, byte b)
+        // ---------------------------------------------------------------- MQTT, against a broker of a few lines
+
+        sealed class FakeBroker : IDisposable
         {
-            var img = new PngImage { Width = w, Height = h, Rgba = new byte[w * h * 4] };
-            for (int y = 0; y < h; y++)
-                for (int x = 0; x < w; x++)
-                    SetPixel(img, x, y, r, g, b);
-            return img;
+            readonly System.Net.Sockets.TcpListener _l = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+            System.Net.Sockets.NetworkStream _c;
+            readonly byte _answer;
+            public readonly List<string> Got = new List<string>();      // "topic payload", CONNECT, SUBSCRIBE, DISCONNECT
+            public readonly Dictionary<string, string> Kept = new Dictionary<string, string>(StringComparer.Ordinal);
+            public int Port, Connections;
+
+            public FakeBroker(byte answer = 0)
+            {
+                _answer = answer;
+                _l.Start();
+                Port = ((System.Net.IPEndPoint)_l.LocalEndpoint).Port;
+                new System.Threading.Thread(() => { try { while (true) Serve(); } catch { } }) { IsBackground = true }.Start();
+            }
+
+            void Serve()
+            {
+                using (var t = _l.AcceptTcpClient())
+                    try
+                    {
+                        _c = t.GetStream();
+                        while (true)
+                        {
+                            int type = _c.ReadByte(), n = 0, b, sh = 0;
+                            if (type < 0) return;
+                            do { b = _c.ReadByte(); n |= (b & 127) << sh; sh += 7; } while (b > 127);
+                            var p = new byte[n];
+                            for (int at = 0; at < n;) at += _c.Read(p, at, n - at);
+                            string s = Encoding.UTF8.GetString(p);
+                            lock (Got)
+                            {
+                                if (type == 0x10) { Got.Add("CONNECT " + s); Connections++; _c.Write(new byte[] { 0x20, 2, 0, _answer }); }
+                                else if (type == 0x82) { Got.Add("SUBSCRIBE " + s.Substring(4, n - 5)); _c.Write(new byte[] { 0x90, 3, p[0], p[1], 0 }); }
+                                else if (type == 0xC0) _c.Write(new byte[] { 0xD0, 0 });
+                                else if (type == 0xE0) Got.Add("DISCONNECT");
+                                else if (type >> 4 == 3)
+                                {
+                                    int len = p[0] << 8 | p[1];
+                                    string topic = Encoding.UTF8.GetString(p, 2, len), text = Encoding.UTF8.GetString(p, 2 + len, n - 2 - len);
+                                    Got.Add(topic + " " + text);
+                                    if ((type & 1) != 0) Kept[topic] = text;
+                                }
+                            }
+                        }
+                    }
+                    catch (IOException) { }
+            }
+
+            public void Tell(string topic, string text, bool retained = false)
+            {
+                byte[] t = Encoding.UTF8.GetBytes(topic), x = Encoding.UTF8.GetBytes(text);
+                var b = new List<byte> { (byte)(retained ? 0x31 : 0x30) };
+                int n = 2 + t.Length + x.Length;
+                do { b.Add((byte)(n % 128 | (n > 127 ? 128 : 0))); n /= 128; } while (n > 0);
+                b.Add(0); b.Add((byte)t.Length); b.AddRange(t); b.AddRange(x);
+                _c.Write(b.ToArray());
+            }
+
+            public string Last(string topic) { string s; lock (Got) return Kept.TryGetValue(topic, out s) ? s : ""; }
+            public void Drop() { _c.Close(); }
+            public void Dispose() { _l.Stop(); try { _c.Close(); } catch { } }
         }
 
-        static void SetPixel(PngImage img, int x, int y, byte r, byte g, byte b)
+        static bool Soon(Func<bool> f, int ms = 4000)
         {
-            int o = (y * img.Width + x) * 4;
-            img.Rgba[o] = r; img.Rgba[o + 1] = g; img.Rgba[o + 2] = b; img.Rgba[o + 3] = 255;
+            for (int t = 0; t < ms; t += 20) { if (f()) return true; System.Threading.Thread.Sleep(20); }
+            return f();
+        }
+
+        static void MqttTests()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "amb-mqtt-" + Guid.NewGuid().ToString("N")), file = Path.Combine(dir, UserSettings.FileName);
+            string defaults = Path.Combine(dir, UserSettings.DefaultsFileName);
+            MqttBridge b = null;
+            var log = new List<string>();
+            try
+            {
+                var m = new SettingsModel(dir, defaults);
+                Func<string, string> stored = k => { object v; return UserSettings.Read(file).TryGetValue(k, out v) ? Convert.ToString(v, CultureInfo.InvariantCulture) : null; };
+                Check(!m.GetToggle(m.Find(SettingsModel.MqttKey)) && stored("mqttId") == null, "mqtt: off by default", "");
+                m.SetToggle(m.Find(SettingsModel.MqttKey), true);
+                string id = stored("mqttId");
+                m.SetToggle(m.Find(SettingsModel.MqttKey), false); m.SetToggle(m.Find(SettingsModel.MqttKey), true);
+                Check(UserSettings.IsMqttId(id) && stored("mqttId") == id, "mqtt: switching on makes an id that stays", id);
+                Check(!UserSettings.IsMqttId("a/b") && !UserSettings.IsMqttId("#") && !UserSettings.IsMqttId("") && UserSettings.IsMqttId("tv"), "mqtt: unusable ids refused", "");
+
+                var web = new WebSettings(dir, defaults, () => new Dictionary<string, object>());
+                const string pw = "Pa \u00df\"\\w0rt";
+                Check(web.Set("mqttPassword", pw) == null && stored("mqttPassword") == pw && !web.Values().Contains("w0rt") && web.Values().Contains("\"mqttPassword\":[\"\",\"Set\""),
+                      "mqtt: the panel stores the password and never shows it", "");
+                Check(web.Set("mqttUser", " x") != null && web.Set("mqttUser", "a\nb") != null && web.Set("mqttUser", new string('a', 129)) != null && web.Set("mqttUser", "amb") == null,
+                      "mqtt: unusable names refused", "");
+                Check(web.Set("mqttHost", "8.8.8.8") != null && MqttBridge.Problem(new MqttBridge.Options { Host = "8.8.8.8" }) != "" &&
+                      MqttBridge.Problem(new MqttBridge.Options { Host = "" }) != "" && MqttBridge.Problem(new MqttBridge.Options { Host = "192.168.1.2" }) == "",
+                      "mqtt: only a broker in the home network", "");
+
+                bool paused = false, on = true;
+                Func<Dictionary<string, object>> status = () => new Dictionary<string, object> { { "version", "v9" }, { "wled_configured", true }, { "output_enabled", on },
+                    { "power", "on" }, { "paused", paused }, { "send_fps", 25.0 }, { "backend", "video_plane" }, { "web_url", "http://192.168.1.20:8790" } };
+                string root = "tizenambilightzen/" + id + "/", disc = "homeassistant/device/tizenambilightzen_" + id + "/config";
+                using (var br = new FakeBroker())
+                {
+                    b = MqttBridge.Start(new MqttBridge.Options { Host = "127.0.0.1", Port = br.Port, User = "amb", Password = pw, Id = id },
+                                         new WebSettings(dir, defaults, null), status, p => paused = p, x => { lock (log) log.Add(x); });
+                    Check(Soon(() => br.Last(root + "availability") == "online") && Soon(() => b.State == "Connected."), "mqtt: connects", b.State);
+                    string d = br.Last(disc), s = br.Last(root + "state");
+                    lock (br.Got)
+                    {
+                        Check(br.Got[0].Contains("offline") && br.Got[0].Contains(root + "availability") && br.Got[0].EndsWith(pw), "mqtt: login and last will", "");
+                        Check(br.Got[1] == "SUBSCRIBE " + root + "set/+" && br.Got[2].StartsWith(disc) && br.Got[br.Got.Count - 1] == root + "availability online",
+                              "mqtt: device first, available last", string.Join("|", br.Got.ConvertAll(x => x.Substring(0, Math.Min(30, x.Length)))));
+                    }
+                    string missing = "", leaked = "";
+                    foreach (var c in m.Categories)
+                        foreach (var it in c.Items)
+                        {
+                            bool there = d.Contains("/set/" + it.Key.TrimStart('_') + "\"");
+                            bool access = it.Kind == ItemKind.Ip || it.Kind == ItemKind.Pin || it.Kind == ItemKind.Text || it.Key == "webPanel" || it.Key == "apiEnabled" ||
+                                          it.Key.StartsWith("mqtt") || it.Key == SettingsModel.AdvancedKey || it.Kind == ItemKind.Info || it.Kind == ItemKind.Action;
+                            if (there && access) leaked += it.Key + " ";
+                            if (!there && !access) missing += it.Key + " ";
+                        }
+                    Check(missing == "" && leaked == "", "mqtt: every light setting, no access setting", "missing " + missing + "leaked " + leaked);
+                    Check(!d.Contains("w0rt") && !s.Contains("mqtt") && !s.Contains("wledIp") && !d.Contains("8790"), "mqtt: no secret and no panel address goes out", "");
+
+                    foreach (string k in new[] { "wledIp", "webPanel", "webPin", "apiEnabled", "mqttEnabled", "mqttHost", "mqttPassword", "_reset", "reset", "advanced", "nonsense", "" })
+                        br.Tell(root + "set/" + k, "1");
+                    br.Tell(root + "set/gamma", "9"); br.Tell(root + "set/hdr", "ON"); br.Tell(root + "set/colourPreset", "Loud"); br.Tell(root + "set/paused", "x");
+                    br.Tell(root + "set/hdr", "0", true);                       // retained: an old one
+                    br.Tell(root + "set/bars", new string('0', 5000));          // too long, read past
+                    br.Tell(root + "set/yellowFix", "0.2"); br.Tell(root + "set/yellowFix", "0.35");
+                    br.Tell(root + "set/colourPreset", "Vivid");
+                    Check(Soon(() => stored("colourPreset") == "2") && stored("yellowFix") == "0.35", "mqtt: values are stored, the newest wins", "");
+                    Check(stored("webPanel") == null && stored("webPin") == null && stored("wledIp") == null && stored("apiEnabled") == null && stored("gamma") == null && stored("hdr") == null &&
+                          stored("bars") == null && stored("mqttEnabled") == "1" && !paused, "mqtt: access, wrong and retained values change nothing", "");
+                    Check(Soon(() => { string x = br.Last(root + "state"); return x.Contains("\"colourPreset\":\"Vivid\"") && x.Contains("\"gamma\":1.3") && x.Contains("\"dim\":[\"adaptiveGamma\""); }),
+                          "mqtt: the state shows the style's values and which have no effect", br.Last(root + "state"));
+                    DateTime at = File.GetLastWriteTimeUtc(file);
+                    br.Tell(root + "set/yellowFix", "0.35"); br.Tell(root + "set/colourPreset", "Vivid"); br.Tell(root + "set/outputEnabled", "1"); br.Tell(root + "set/paused", "1");
+                    Check(Soon(() => br.Last(root + "status").Contains("\"paused\":1")) && paused && File.GetLastWriteTimeUtc(file) == at, "mqtt: pause works, repeated values write nothing", br.Last(root + "status"));
+                    br.Tell(root + "set/paused", "0");
+                    m.Sync(); m.SetNumber(m.Find("ledCount"), 60);
+                    Check(Soon(() => br.Last(root + "state").Contains("\"ledCount\":60")) && br.Last(disc).Contains("\"max\":59,"), "mqtt: a change on the TV arrives, ranges too", "");
+                    br.Tell(root + "set/smoothTest", "Chaser (Streaming)");
+                    Check(Soon(() => b.Beat(DateTime.UtcNow) == "smooth:2") && stored("smoothTest") == null, "mqtt: test pattern", b.Beat(DateTime.UtcNow));
+                    br.Tell(root + "set/smoothTest", "Off");
+                    Check(Soon(() => b.Beat(DateTime.UtcNow) == null), "mqtt: test pattern off", "");
+
+                    // two threads, one file: neither may lose the other's change
+                    for (int i = 0; i < 30; i++) { br.Tell(root + "set/mapOffset", i.ToString()); web.Set("whiteB", i % 2 == 0 ? "0.8" : "0.9"); web.Set("staleMs", i.ToString()); System.Threading.Thread.Sleep(7); }
+                    Check(Soon(() => stored("mapOffset") == "29") && stored("whiteB") == "0.9" && stored("staleMs") == "29000", "mqtt: panel and MQTT at once lose nothing", File.ReadAllText(file).Replace("\n", ""));
+
+                    br.Drop();
+                    Check(Soon(() => b.State != "Connected.", 3000), "mqtt: notices a lost connection", b.State);
+                    Check(Soon(() => br.Connections == 2 && b.State == "Connected.", 9000), "mqtt: comes back by itself", b.State);
+                    b.Stop();
+                    Check(Soon(() => b.Done) && br.Last(root + "availability") == "offline" && br.Got[br.Got.Count - 1] == "DISCONNECT", "mqtt: says goodbye", "");
+                }
+                using (var br = new FakeBroker(5))
+                {
+                    b = MqttBridge.Start(new MqttBridge.Options { Host = "127.0.0.1", Port = br.Port, User = "amb", Password = "x", Id = id }, new WebSettings(dir, defaults, null), status, p => { }, x => { });
+                    Check(Soon(() => b.State.Contains("user name or password")), "mqtt: wrong password is named", b.State);
+                    b.Stop();
+                    Check(Soon(() => b.Done, 1000), "mqtt: stops while waiting to try again", "");
+                }
+                lock (log) Check(!string.Join("", log).Contains("w0rt"), "mqtt: the password is never logged", "");
+            }
+            finally { if (b != null) b.Stop(); try { Directory.Delete(dir, true); } catch { } }
         }
     }
 }

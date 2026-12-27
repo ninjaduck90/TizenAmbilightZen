@@ -25,7 +25,7 @@ video processor (libvideoenhance, cs_ve_* on Tizen 6.5)
 
 The sampler never receives a frame and does not apply the plane's PQ decode or gamut conversion.
 The default remains `video_plane`; S95B installations select `captureBackend: "ppi"` explicitly.
-See [S95B setup](../README.md#s95b-setup-build-v7).
+See [S95B setup](upstream-README.md#s95b-setup-build-v7).
 
 ## Contents
 
@@ -45,14 +45,14 @@ See [S95B setup](../README.md#s95b-setup-build-v7).
 
 The obvious path is Samsung's `dc_request_capture_to_file_sync`. It works and captures real PNGs, but
 it returns the **screen/UI layer**. That layer goes static during playback, so an ambilight built on it
-goes dark the moment a film starts. It is kept as a non-default fallback backend.
+goes dark the moment a film starts. Versions up to 1.4.0 carried it as a non-default choice; it was removed.
 
 The plane that follows a playing film is the video plane. It is reachable through
 `secvideo_api_capture_video_main(w, h, param)` in `libvideo-capture.so.0.1.0`, which fills
 **caller-owned buffers** with a Y plane plus interleaved chroma (NV12) at 960×540 and returns `0` on
 success. There is no file, no encoder and no decoder anywhere on the path.
 
-Both entry points are reached through `dlopen`/`dlsym` (`libdl.so.2`). That means no link-time
+The entry point is reached through `dlopen`/`dlsym` (`libdl.so.2`). That means no link-time
 dependency on Samsung libraries and no NuGet packages, and **no `/dev` node is ever opened**.
 
 ### Return codes
@@ -61,7 +61,7 @@ dependency on Samsung libraries and no NuGet packages, and **no `/dev` node is e
 |---|---|
 | `0` | success |
 | `-1` | "not ready". Clears by itself; a short burst right after app start is normal. |
-| `-2` | scaler failure. The capture subsystem is wedged until the TV is power-cycled (see [Updating safely](../README.md#updating-safely)). |
+| `-2` | scaler failure. The capture subsystem is wedged until the TV is power-cycled (see [Updating safely](upstream-README.md#updating-safely)). |
 | `-4` | DRM-protected content (`SEC_VIDEO_ERR_COPY_PROTECTION`). The plane is withheld. After three in a row the app switches to the TV's colour-measurement fallback, see [DRM fallback](#drm-fallback). Without that API available, the strip goes dark. |
 
 ### The capture parameter struct
@@ -92,32 +92,6 @@ by the library's own `ret_c_pitch`.
 
 These are validated ARM32 offsets, not a cross-model ABI guarantee. Build v7 refuses this backend
 in a 64-bit process before writing pointers. Full-frame capture has not been verified on the S95B.
-
-### Legacy file backend (non-default)
-
-`dc_request_capture_to_file_sync(_dc_capt_req_data*)` from `libdisplay-capture-api.so.0.0` takes a
-296-byte request struct:
-
-| off | type | field | value used |
-|---|---|---|---|
-| +0x00 | u32 | `app_type` (≤6) | 4 |
-| +0x04 | u32 | `capture_mode` (≤4) | 0, **the working mode**; 1 and 2 return `rc=1` and write nothing |
-| +0x08 | u32 | `compress_type` | 0 = PNG, 1 = JPEG |
-| +0x0c | u32 | `jpeg_quality` | 90 |
-| +0x10 | char* | `dir_path` (`access(W_OK)` checked) | the app's own data dir |
-| +0x14 | char* | `file_name` | any |
-| +0x18 | int | `width` (in/out) | requested; the library clamps it (floor 480×270) |
-| +0x1c | int | `height` (in/out) | |
-| +0x20 | int | `ret_width` (out) | |
-| +0x24 | int | `ret_height` (out) | |
-| +0x28 | char[256] | `ret_path` (out) | authoritative |
-
-`rc == 0`, a non-empty `ret_path` and a file on disk together mean a usable frame. `rc == 1` with an
-empty `ret_path` means there is nothing on screen (standby, or an unchanging UI); it does not mean the
-API is broken. Malformed input returns a clean `-1`, so a bad struct cannot crash the TV.
-
-The app decodes those files with its own first-party PNG decoder. A baseline JPEG decoder exists and
-is tested, but it is not wired into the loop.
 
 ---
 
@@ -324,9 +298,9 @@ measured positions, steady operation reached about 99 readings/s, approximately 
 position; periodic bar probes reduce that temporarily. The spatial layout, interpolation and WLED
 mapping are shared with the S84F, not a model-specific LED implementation.
 
-With `captureBackend: "ppi"` (or live `backend=2`), no video-plane calls are made and neither
-full-frame capture library is required for sampling. This is not automatic DRM fallback: it stays
-on the sampler without polling the plane for hand-back. Missing plane/file initialization also no
+With `captureBackend: "ppi"` (or live `backend=2`), no video-plane calls are made and the
+full-frame capture library is not required for sampling. This is not automatic DRM fallback: it stays
+on the sampler without polling the plane for hand-back. A failed plane initialization also no
 longer prevents the control and telemetry workers from starting.
 
 On-device validation used non-protected video through Samsung AVPlay. All five red/green/blue/
@@ -395,7 +369,7 @@ The two packages talk only through files in the service package's `shared/truste
 (`apps_rw/dev.ninjaduck90.TizenAmbilightZen/shared/trusted/`). Tizen lets every package signed with the
 same author certificate read and write it; Apps2Samsung signs both with the user's certificate. The
 settings app finds the directory through `ApplicationManager` (`SharedTrustedPath` of the service).
-They use no socket between them; the only listener is the one for the optional web panel and local API (`WebPanel.cs`, `WebApi.cs`, both off by default). On first start the service copies an older `settings.json` from
+They use no socket between them; the only listener is the one for the optional web panel and local API (`WebPanel.cs`, `WebApi.cs`, both off by default). MQTT (`MqttBridge.cs`, off by default) only connects outwards. On first start the service copies an older `settings.json` from
 its `data/` directory there, so values saved by the single-package build are kept.
 
 | file | written by | purpose |

@@ -1,10 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <!-- Host-side proof harness. NOT part of the Tizen app: it links the SAME source files the
-       Tizen project compiles (PngDecoder.cs, JpegDecoder.cs, PngSelfTest.cs, ZoneEngine.cs,
-       WledOutput.cs, Json.cs, ConfigFile.cs, PowerState.cs, VideoPlaneCapture.cs, UserSettings.cs,
-       and the settings app's SettingsModel.cs) into a plain net8.0 executable so the decoders can actually be RUN
-       and byte-compared against an independent encoder's output. -->
+       Tizen projects compile (listed below) into a plain net8.0 executable, so everything that does
+       not need the TV can actually be RUN and checked. The folder keeps its old name from the time
+       when it also tested picture decoders. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
@@ -18,9 +17,6 @@
 
   <ItemGroup>
     <Compile Include="SelfTestMain.cs" />
-    <Compile Include="../TizenAmbilightZen/src/PngDecoder.cs" />
-    <Compile Include="../TizenAmbilightZen/src/JpegDecoder.cs" />
-    <Compile Include="../TizenAmbilightZen/src/PngSelfTest.cs" />
     <Compile Include="../TizenAmbilightZen/src/ZoneEngine.cs" />
     <Compile Include="../TizenAmbilightZen/src/WledOutput.cs" />
     <Compile Include="../TizenAmbilightZen/src/Json.cs" />
@@ -37,6 +33,8 @@
     <Compile Include="../TizenAmbilightZen/src/WebPages.cs" />
     <Compile Include="../TizenAmbilightZen/src/WebApi.cs" />
     <Compile Include="../TizenAmbilightZen/src/WebSettings.cs" />
+    <Compile Include="../TizenAmbilightZen/src/MqttClient.cs" />
+    <Compile Include="../TizenAmbilightZen/src/MqttBridge.cs" />
     <Compile Include="../TizenAmbilightZen.Settings/src/SettingsModel.cs" />
   </ItemGroup>
 

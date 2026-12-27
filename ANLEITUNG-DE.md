@@ -6,9 +6,9 @@ basiert. Diese Version von [ninjaduck90](https://github.com/ninjaduck90) ergänz
 
 * **Seite „Streaming“ in der Settings-App:** Glättung für Netflix & Co., Ausreißer-Filter,
   Ruhe bei Standbildern (Deadband), Helligkeitsschub bei Schnitten an/aus.
-* **Presets** für Streaming, Bild (Film/Standard/Gaming) und Farbstil.
+* **Stile** für Streaming und HDMI / PS5 (Calm/Balanced/Lively/Responsive) und ein Farbstil.
 * **Farbkorrektur** für Streifen mit starkem Grün (`whiteG`, `yellowFix`).
-* **Smoothing Test** (Testmuster auf dem LED-Streifen).
+* **Testmuster** auf dem LED-Streifen (Seite „Tests“).
 * YouTube, Jellyfin, Gaming (ganzes Bild) laufen über den Vollbild-Pfad.
 * IP, Port, LED-Anzahl, LEDs pro Seite, Start und Richtung sind in der Settings-App änderbar.
 
@@ -19,7 +19,7 @@ Farbpunkte. Damit war das Original bei uns **zu unruhig**: Flackern bei Standbil
 durch einzelne Fehlmessungen, ruckelige Übergänge und ein Blitz bei Szenenwechseln. Dieser Fork filtert
 Ausreißer (Median aus 3 Messungen), ignoriert kleines Messrauschen (Deadband), lässt jede Zone einzeln
 und weich gleiten und schaltet den Blitz im Streaming-Modus ab. Alles ist auf der Seite „Streaming“ der
-Settings-App einstellbar. Details im [README](README.md#why-this-fork).
+Settings-App einstellbar. Details im [README](README.md#what-tizenambilightzen-does-differently).
 
 > **Hinweis:** Die Änderungen dieses Forks sind „vibecoded“, also mit KI-Unterstützung (Claude)
 > entstanden und von ninjaduck90 auf dem eigenen Fernseher getestet. Nutzung auf eigenes Risiko.
@@ -103,9 +103,12 @@ Danach den Fernseher **noch einmal 60 s vom Strom trennen**.
 
 Auf dem Fernseher **TizenAmbilightZen Settings** öffnen. Beim ersten Mal läuft der
 Einrichtungsassistent (siehe Schritt 0). Danach:
-* **LED Layout:** LEDs pro Seite, Start, Direction, Edge Colour Test
-* **Streaming → Streaming Preset:** Calm / Balanced / Lively / Responsive / Custom (Custom = Einzelwerte darunter)
-* **Picture → Video Preset:** Film / Standard / Gaming / Custom (für YouTube, Jellyfin, Spiele)
+* **LED Strip:** LEDs pro Seite, Start Position, Direction, Edge Colour Test
+* **Streaming → Style:** Calm / Balanced / Lively / Responsive / Custom (für Netflix und andere geschützte Apps)
+* **HDMI / PS5 → Style:** dieselben Stile (für YouTube, Jellyfin, HDMI und Spiele)
+* **Colours → Colour Style:** Natural / Vivid / Intense / Custom
+* **Show Advanced Settings** zeigt die Einzelwerte. Sind sie grau, steht daneben der Grund, zum Beispiel „Set by Colour
+  Style: Natural“. Mit *Custom* werden sie frei.
 * **Streaming (bei Custom):** Streaming Smoothness 0.12 (kleiner = ruhiger), Scene Cut Threshold 60, Ignore Single Glitches an,
   Still Picture Calm 3–6, Flash on Scene Cuts aus
 
@@ -142,7 +145,21 @@ nicht nötig, nur genaues Kopieren. Die beiden Blöcke zum Kopieren stehen in
 Ein Beispiel für einen gemeinsamen Streifen mit Hyperion, alle Befehle und Hilfe bei Fehlern stehen ebenfalls in der
 [englischen Anleitung](docs/home-assistant.md).
 
-Was alle Profile, Presets und Einstellungen genau tun, steht (englisch) im
+## 7. Alle Einstellungen in Home Assistant per MQTT (optional)
+
+Mit MQTT erscheint der TV in Home Assistant von selbst, mit einem Regler für jede Licht-Einstellung und ohne YAML. Nötig ist ein
+MQTT-Broker, zum Beispiel die App *Mosquitto broker* in Home Assistant.
+
+1. **Benutzer für den TV:** In Home Assistant unter *Einstellungen → Personen → Benutzer* einen eigenen Benutzer anlegen, zum Beispiel
+   `ambilight`, mit einem Passwort, das sonst nirgends benutzt wird.
+2. **Web-Panel öffnen** (siehe Abschnitt 5), dort die Seite **MQTT**. Es geht auch am TV auf der Seite **MQTT**, das Tippen ist im Browser nur bequemer.
+3. **Broker Address** (bei Mosquitto die IP-Adresse von Home Assistant), **User Name** und **Password** eintragen, jeweils *Save*.
+4. **MQTT** einschalten. Nach ein paar Sekunden steht bei **Connection** `Connected.`, sonst der Grund.
+5. In Home Assistant unter *Einstellungen → Geräte & Dienste → MQTT* das Gerät **TV AmbilightZen** öffnen.
+
+Mehr dazu in der [englischen Anleitung](docs/mqtt.md).
+
+Was alle Stile und Einstellungen genau tun, steht (englisch) im
 [Settings guide](docs/settings-guide.md).
 
 ## Lizenz und Credits

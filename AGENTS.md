@@ -23,28 +23,26 @@ Never install while the app is capturing. Send `pause`, then require fresh telem
 
 ## Supported capture paths
 - S84F / Tizen 9: full-frame `video_plane` (default), with automatic `ppi_ve_*` sampler fallback after repeated DRM `rc=-4`. Preserve this default and pipeline when changing S95B support.
-- S95B (`QE55S95BATXXN`) / Tizen 6.5: explicitly set `captureBackend: "ppi"` (live token `backend=2`), using `cs_ve_*`. The existing `tizen90` build runs as a 32-bit process without retargeting. Forced sampler startup must not depend on either full-frame library.
+- S95B (`QE55S95BATXXN`) / Tizen 6.5: explicitly set `captureBackend: "ppi"` (live token `backend=2`), using `cs_ve_*`. The existing `tizen90` build runs as a 32-bit process without retargeting. Forced sampler startup must not depend on the video-plane library.
 - `RgbMeasureApi.Discover` resolves complete condition/position/pixel families only: below Tizen 7 prefer `cs_ve`, then `ve`, then `ppi_ve`; otherwise prefer `ppi_ve`, then `ve`, then `cs_ve`. Version orders candidates; exported symbols and valid condition responses determine usability. Never mix exports from different families.
 - Keep condition validation, padded native buffers, reported slot bounds and single-thread native-call ownership intact. The plane's ARM32 struct is not portable to 64-bit; keep its pointer-size guard.
 - S95B verified values: two slots, 16x16 blocks, 3840x2160 coordinates, 20 ms reported settle. Use reported values, not model-specific constants. About 99 readings/s between bar probes means about 8 updates/s per spot at 12 spots, not 99 full frames/s.
-- Sampler RGB does not use the plane's PQ decode or gamut conversion. Neutral S95B setup and limitations: [README](README.md#s95b-setup-build-v7), [configuration](docs/configuration.md#older-tv-hardware-sampler).
+- Sampler RGB does not use the plane's PQ decode or gamut conversion. Neutral S95B setup and limitations: [README](docs/upstream-README.md#s95b-setup-build-v7), [configuration](docs/configuration.md#older-tv-hardware-sampler).
 - Verified on S95B: non-protected native AVPlay red/green/blue/white/black through actual WLED live pixels, plus four logical edge midpoints. Full-frame capture, protected streaming, HDMI, standby/wake, cold-boot autostart and physical strip alignment are not verified; do not claim otherwise.
 - Validate receipt using WLED `/json/info` (`live`, `lm`, `lip`) and `/ws` live pixel preview, not just app send counters. TV shell/dlog may be restricted; use app telemetry and supported application/inspector APIs rather than treating empty shell output as success. Do not change TV content or install helpers for documentation-only work.
 
 ## Test
 - Framework: custom console harness `decoder-selftest/` (`net8.0`, no xUnit/NUnit); exits non-zero on any FAIL. Prints `PASSED n  FAILED m`.
-- Test data is generated, then checked in: `gen_testdata.py` (hand-written PNG encoder, no deps) and `gen_jpeg_testdata.py` (needs **Pillow**; Pillow's decode is the reference). Output goes to `decoder-selftest/testdata/`; regenerating at HEAD left `git status` clean.
-- The harness compiles the *same* source files the app uses (`PngDecoder`, `JpegDecoder`, `PngSelfTest`, `ZoneEngine`, `WledOutput`, `Json`, `VideoPlaneCapture`, `ConfigFile`, `PowerState`, `RgbMeasureApi`, `PpiCapture`, `UserSettings`, plus `../TizenAmbilightZen.Settings/src/SettingsModel.cs`) via `<Compile Include="../TizenAmbilightZen/src/...">`. Add a new shared file there or the harness will not see it. API-family discovery and condition guards are host-tested; native capture calls still need the TV.
-- On-device self-check: `PngSelfTest.cs` runs at app start and reports PASS/FAIL in the startup telemetry.
-- No mocking framework. The Tizen/P-Invoke layer (`CaptureApi`, `VideoPlaneCapture` and `PpiCapture` native calls, the HTTP part of `PowerState`, `Preference`) is not unit tested.
+- No test data files: every case builds its input in `SelfTestMain.cs`.
+- The harness compiles the *same* source files the app uses (`ZoneEngine`, `WledOutput`, `Json`, `VideoPlaneCapture`, `ConfigFile`, `PowerState`, `RgbMeasureApi`, `PpiCapture`, `UserSettings`, plus `../TizenAmbilightZen.Settings/src/SettingsModel.cs`) via `<Compile Include="../TizenAmbilightZen/src/...">`. Add a new shared file there or the harness will not see it. API-family discovery and condition guards are host-tested; native capture calls still need the TV.
+- No mocking framework. The Tizen/P-Invoke layer (`VideoPlaneCapture` and `PpiCapture` native calls, the HTTP part of `PowerState`, `Preference`) is not unit tested.
 
 Canonical command:
 ```bash
 cd decoder-selftest
-python3 gen_testdata.py && python3 gen_jpeg_testdata.py
 dotnet run --project DecoderSelfTest.csproj
 ```
-Expected at build v8: `PASSED 125   FAILED 0`.
+Expected: `FAILED 0`.
 
 CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked shared runner). The GitLab project push-mirrors every branch and tag to GitHub, where `.github/workflows/ci.yml` repeats the checks and `release.yml` publishes a GitHub Release with the TPK on a `vX.Y.Z` tag that must equal the manifest version. Apps2Samsung installs from that GitHub release.
 
@@ -59,24 +57,27 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `TizenAmbilightZen/src/Lifecycle.cs` | Shutdown, log flush, blackout hold. |
 | `TizenAmbilightZen/src/Telemetry.cs` | `Stats` and the report builders. |
 | `TizenAmbilightZen/src/VideoPlaneCapture.cs` | Default backend: `dlopen`s `libvideo-capture`, fills NV12 buffers, YUV to RGB with HDR/gamut handling. |
-| `TizenAmbilightZen/src/CaptureApi.cs` | Legacy file backend: P/Invoke of `dc_request_capture_to_file_sync` with the 296-byte request struct. |
 | `TizenAmbilightZen/src/RgbMeasureApi.cs` | Host-testable RGB-measure family discovery and condition validation. |
 | `TizenAmbilightZen/src/PpiCapture.cs` | Independent hardware sampler: native loading, geometry, sampler thread, bar/freshness probes and telemetry. |
 | `TizenAmbilightZen/src/PpiBackend.cs` | Main-loop sampler initialization, DRM handover and content-signature helpers. |
+| `TizenAmbilightZen/src/SettleAuto.cs` | Auto Measure Wait: finds, stores and re-checks the sampler's wait. |
+| `TizenAmbilightZen/src/PlaneGate.cs` | When the plane's answers start the sampler, and when a picture after an app menu is held dark (harness-tested). |
+| `TizenAmbilightZen/src/ForegroundProbe.cs` | Read-only: which kind of app is in front. |
+| `TizenAmbilightZen/src/Glide.cs`, `ColourAreas.cs` | Per-zone glide; grouping of neighbouring areas (harness-tested). |
 | `TizenAmbilightZen/src/ZoneEngine.cs` | Perimeter zone layout, per-zone averaging, smoothing/tone `Colors` helpers. |
 | `TizenAmbilightZen/src/WledOutput.cs` | WLED DRGB UDP packet building/sending, blackout hold. |
 | `TizenAmbilightZen/src/PowerState.cs` | Reads the TV's own local power-state API (`powerStateUrl`); fails toward "on". |
-| `TizenAmbilightZen/src/PngDecoder.cs`, `JpegDecoder.cs` | First-party PNG and baseline-JPEG decoders (refuse CMYK/progressive/12-bit). |
 | `TizenAmbilightZen/src/UserSettings.cs` | Shared file IPC with the Settings app: `settings.json` (atomic write/read), `ui-active` heartbeat, `status.json`, strict IPv4. No Tizen deps. |
 | `TizenAmbilightZen/src/SettingsLink.cs` | Service side of the Settings app: edge colour test while the heartbeat says `test`, `status.json` only while the app is open. |
 | `TizenAmbilightZen/src/WebPanel.cs`, `WebPages.cs` | Optional settings page over HTTP with a PIN: one low-priority thread, no Tizen deps, harness-tested on real sockets. |
 | `TizenAmbilightZen/src/WebSettings.cs` | The panel's menu, values and checks on top of the Settings app's `SettingsModel.cs`, which is compiled into the service for it. A new setting in the model appears in the panel by itself. |
 | `TizenAmbilightZen/src/WebApi.cs` | Local API for Home Assistant (`/api/...`, bearer token) on the web panel's thread. Public interface, documented in `docs/home-assistant.md`: keep names and answers stable. |
-| `TizenAmbilightZen/src/WebLink.cs` | Starts and stops the web panel from the I/O worker and builds its status JSON. Nothing here runs on the render loop. |
+| `TizenAmbilightZen/src/MqttClient.cs` | Minimal first-party MQTT 3.1.1 client (QoS 0, blocking, one thread). |
+| `TizenAmbilightZen/src/MqttBridge.cs` | Optional MQTT connection with Home Assistant discovery; its settings come from `WebSettings.MqttItems`, so a new light setting appears by itself and an access setting must be kept out in `WebSettings.Access`. Topics and ids are documented in `docs/mqtt.md`: keep them stable. |
+| `TizenAmbilightZen/src/WebLink.cs` | Starts and stops MQTT and the web panel from the I/O worker and builds its status JSON. Nothing here runs on the render loop. |
 | `TizenAmbilightZen.Settings/` | On-TV NUI settings app (`dotnet-nui`, package and appid `dev.ninjaduck90.TizenAmbilightZenSettings`), its own TPK (Pitfall 20). `SettingsModel.cs` (menu, values, persistence; harness-tested), `Ui.cs` (theme, rows, popups), `SettingsApp.cs` (screen, keys, heartbeat, launches the service). |
 | `TizenAmbilightZen/src/Json.cs` | Minimal first-party JSON writer for telemetry. |
-| `TizenAmbilightZen/src/PngSelfTest.cs` | Embedded 8x8 PNG decode check run on the device. |
-| `decoder-selftest/SelfTestMain.cs` | Host harness `Main`; byte-compares decoders, zone layout, EMA, DRGB packet, JSON. |
+| `decoder-selftest/SelfTestMain.cs` | Host harness `Main`: zones, colours, DRGB packet, glide, sampler timing, settings, web panel, API and MQTT (sockets included). |
 | `tools/control-server.py` | Read-only HTTP GET server that serves the control-token body from a local file. |
 | `tools/stats-receiver.py` | HTTP receiver for telemetry POSTs (`/probe`) and frame dumps (`/file`). |
 | `tools/check-secrets.py` | Credential-shape scanner (`--staged` / `--all`), exit 1 on findings. |
@@ -84,11 +85,11 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `docs/` | `how-it-works.md`, `configuration.md` (all keys and tokens), `development.md` (build, signing, tests, release). |
 
 ## Data flow
-- In repo: all source, `tizen-manifest.xml` (appid `dev.ritwickverma.TizenAmbilight` since v5, was `io.gh.hermes.TizenAmbilight`; service app, `on-boot=true`, `auto-restart=false`, privileges `internet` + `network.get`), `TizenAmbilightZen.Settings/tizen-manifest.xml` (separate package `dev.ritwickverma.AmbilightSettings`, same version, privilege `appmanager.launch`), `decoder-selftest/testdata/`.
+- In repo: all source, `tizen-manifest.xml` (appid `dev.ritwickverma.TizenAmbilight` since v5, was `io.gh.hermes.TizenAmbilight`; service app, `on-boot=true`, `auto-restart=false`, privileges `internet` + `network.get`), `TizenAmbilightZen.Settings/tizen-manifest.xml` (separate package `dev.ritwickverma.AmbilightSettings`, same version, privilege `appmanager.launch`).
 - Not in repo: signing certs/profiles (`.gitignore` covers `*.p12 *.pem *.key certs/ profiles.xml` etc.), `TizenAmbilightZen/config.json`, runtime logs, telemetry output (`--out` dir: `latest.json`, `history.log`, `appframe_Y|C`).
 - Runtime path: TV video plane (960x540 NV12) -> N perimeter zones (default = `ledCount`, else 73) -> colour/tone pipeline -> one WLED DRGB UDP datagram per frame (port 21324; byte0 `0x02`, byte1 timeout s, then RGB per LED).
 - S95B path: video processor RGB-measure slots -> rolling perimeter spot measurements -> interpolate over N zones -> shared smoothing/tone/WLED output. No captured frame or NV12 dump exists on this path. Missing plane/file libraries must not block live control or telemetry.
-- Control channel: app GETs `controlUrl` every 250 ms; body is comma-separated tokens (`pause`, `run`, `hdr=1`, `backend=1`, `shutdown=1`, ...). Full token and settings list: `docs/configuration.md`. Tokens are **one-shot**; an omitted token keeps its last value.
+- Control channel: app GETs `controlUrl` every 250 ms; body is comma-separated tokens (`pause`, `run`, `hdr=1`, `backend=2`, `shutdown=1`, ...). Full token and settings list: `docs/configuration.md`. Tokens are **one-shot**; an omitted token keeps its last value.
 - TV settings: precedence Preference > `settings.json` (service package's `shared/trusted`, written by the Settings app, survives updates) > `res/config.json` > default. The service polls its mtime/size every 1 s and applies only changed fields, so live control tokens survive. Heartbeat `ui-active` (fresh = 6 s), `status.json`, `defaults.json` (service's bundled config, which the Settings package cannot read) and `service-error.txt` share the same dir; no listener between the apps. Both packages must be signed with the same author certificate.
 - Local pause file: `/tmp/amb-control` (default of `tools/control-server.py`).
 - Telemetry: app POSTs JSON every `statsIntervalSec` to `<probeEndpoint>/probe`.
@@ -110,7 +111,7 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 3. Capture `rc=-1` right after start is normal "not ready"; `-2` is wedge; `-4` is DRM content: after 3 in a row the app falls back to the `libvideoenhance` RGB sampler (`PpiCapture.cs`, `PpiBackend.cs`; README "DRM content"). Never address a measure slot at or above the selected family's reported count (a wrong index may wedge the TV like `rc=-2`), and never claim the render fps as the sampler's rate. Forced S95B sampling is independent of DRM refusals. Hand-back to the plane applies only to automatic fallback; seen once on the S84F as a static-scene `rc=0` flip, never at the real end of protected playback.
 4. A stale frame is not a live frame: a paused video leaves its last plane, so capture keeps succeeding. Stale-signature fade exists for this (`a57ffb8`).
 5. Unwritten LEDs keep WLED's own output: write unused LEDs black every frame; a single blackout datagram expires, so blanking re-sends at most once per second (`BlackoutHoldMs` must stay well under the blackout timeout byte) (`a57ffb8`, `WledOutput.cs`, `Program.cs`).
-6. `NoteGoodFrame()` was only called on the video-plane path, so with `captureBackend=file` the strip was never blanked after a stall; both backends must call it (`a57ffb8`, `Program.cs` comment).
+6. Every picture source must call `NoteGoodFrame()`, or the strip is never blanked after a stall (a since removed backend forgot it, `a57ffb8`).
 7. Standby sleep used a process-lifetime counter (`st.PowerSkipped`), so after the first standby every later one slept long; use the per-episode counter (`a57ffb8`, `Program.cs` comment).
 8. Zone sampling over the full active height made all zones on a side edge identical; each side zone must keep its own vertical segment (`a57ffb8`, `ZoneEngine.cs`).
 9. `Ambilight.Version` stayed `v3` through major behaviour changes and made build ID useless (`a57ffb8`, `Program.cs` comment).
@@ -122,6 +123,6 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 15. `.gitignore` originally covered certs but not `.env`/`*.cred`/`*.key`/`credentials.json`, so a token could have been committed (`10812e7`).
 16. `decoder-selftest` failed to build until `VideoPlaneCapture.cs` was added to its csproj (`4bca230`): every shared file must be listed there.
 17. Before v5 the owner's LAN addresses were compiled-in defaults (still in git history before `23c4bdb`); every other install would have sent UDP/HTTP to them. Defaults must stay empty.
-18. Startup once gated the loop on the legacy file library, then forced sampler mode on the plane library. Build v7 removes the sampler dependency and keeps control/telemetry alive after plane/file initialization failure. Do not reintroduce a startup wait loop that makes `backend=2` or `pause` unreachable.
+18. Startup once gated the loop on a library the chosen source did not need. Build v7 removes the sampler dependency and keeps control/telemetry alive after plane initialization failure. Do not reintroduce a startup wait loop that makes `backend=2` or `pause` unreachable.
 19. Apps2Samsung patches `res/config.json` by exact find/replace on `config.example.json` lines; reformatting those lines breaks every install (`tools/check-apps2samsung.py` guards it). It reads package ids only from `config.xml`, so its "remove old version" option does nothing for a TPK, and it does not stop the running app before reinstalling (Pitfall 1).
 20. Never merge the Settings app back into the service TPK. On the S95B, updating a package that holds a service app and a UI app leaves the service stuck in the .NET launcher (managed `Main` never runs, no telemetry; kill/relaunch does not help, only installing a single-app package recovers). Two single-app packages update cleanly; they share files via the service's `shared/trusted`. Do not reuse an app id that was once registered in another package: the TV refuses it with `[118, -22]` (why the Settings id is `dev.ritwickverma.AmbilightSettings`, not `...TizenAmbilight.settings`). A silent service now still reports `booting`/`startup_failed` phases once `Main` runs.

@@ -28,7 +28,6 @@
     <Compile Include="../TizenAmbilightZen/src/UserSettings.cs" />
     <Compile Include="../TizenAmbilightZen/src/Json.cs" />
     <Compile Include="../TizenAmbilightZen/src/ZoneEngine.cs" />
-    <Compile Include="../TizenAmbilightZen/src/PngDecoder.cs" />
     <Compile Include="../TizenAmbilightZen/src/VideoPlaneCapture.cs" />
   </ItemGroup>
 

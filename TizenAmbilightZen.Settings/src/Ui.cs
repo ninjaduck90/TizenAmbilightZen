@@ -109,8 +109,13 @@ namespace TizenAmbilight.Settings
             if (focused) _bg.Show(); else _bg.Hide();
             _title.TextColor = Theme.Hex(focused ? Theme.TextOnFocus : Theme.TextPrimary);
             _value.TextColor = Theme.Hex(focused ? Theme.TextOnFocusSecondary : Theme.TextSecondary);
-            _value.Text = m.Format(Item);
-            View.Opacity = (Item.Dimmed != null && Item.Dimmed(m)) ? 0.45f : 1f;
+            // greyed out: the reason stands beside the value and stays readable
+            Block block = m.BlockOf(Item);
+            string value = m.Format(Item);
+            _value.Text = block == null ? value : value.Length == 0 ? block.Why : value + "   (" + block.Why + ")";
+            _title.Opacity = block != null ? 0.45f : 1f;
+            _value.Opacity = block != null ? 0.8f : 1f;
+            if (_track != null) _track.Opacity = block != null ? 0.45f : 1f;
             if (_track != null)
             {
                 bool on = m.GetToggle(Item);
@@ -149,6 +154,8 @@ namespace TizenAmbilight.Settings
             Panel.Add(Theme.Label(text, 24, Theme.TextSecondary, 60, PanelH - 76, W - 120, 44, HorizontalAlignment.Center));
         }
 
+        /// <summary>The name <see cref="Key"/> gets for a key of the remote.</summary>
+        public virtual string Name(string pressed) { return KeyNames.Normalise(pressed); }
         /// <summary>Handle a key; return false to close.</summary>
         public abstract bool Key(string key);
         /// <summary>Called once when the popup closes for any reason.</summary>
@@ -423,6 +430,189 @@ namespace TizenAmbilight.Settings
             }
             Render();
             return true;
+        }
+    }
+
+    /// <summary>
+    /// Free text with the TV's on-screen keyboard. The keyboard belongs to the TV: which keys still reach the app
+    /// while it is open, and whether it reports opening and closing, may differ between models. So nothing is
+    /// saved or closed from inside the text field: every way out of it leads to the Save button first, and
+    /// from there Back always closes.
+    /// </summary>
+    sealed class TextPopup : Popup
+    {
+        const int GraceMs = 400;                // one key press may arrive twice, from the field and from the window
+        readonly SettingsModel _m;
+        readonly SettingItem _it;
+        readonly Action _changed;
+        readonly TextField _field;
+        readonly View _box;
+        readonly View[] _btn = new View[2];
+        readonly TextLabel[] _txt = new TextLabel[2];
+        readonly TextLabel _error;
+        bool _open, _closed;                    // the keyboard; this popup
+        int _sel = -1;                          // -1 = the text field, 0 = Save, 1 = Cancel
+        DateTime _left = DateTime.MinValue;
+
+        public TextPopup(SettingsModel m, SettingItem it, Action changed) : base(it.Title)
+        {
+            _m = m; _it = it; _changed = changed;
+            Panel.PositionY = Theme.S(60);      // the keyboard covers the lower part of the screen
+            bool set = m.GetString(it).Length > 0;
+            _box = Theme.Box(60, 120, W - 120, 90, Theme.Focus, 14);
+            Panel.Add(_box);
+            _field = new TextField
+            {
+                Position = new Position(Theme.S(24), 0),
+                Size = new Size(Theme.S(W - 168), Theme.S(90)),
+                PixelSize = Theme.S(36),
+                TextColor = Theme.Hex(Theme.TextOnFocus),
+                PlaceholderTextColor = new Vector4(0.4f, 0.4f, 0.4f, 1f),
+                PlaceholderText = it.Secret && set ? "Set. Leave empty to keep it" : "",
+                VerticalAlignment = VerticalAlignment.Center,
+                MaxLength = UserSettings.MaxText,
+                Focusable = true,
+                Text = it.Secret ? "" : m.GetString(it),
+            };
+            var im = new InputMethod
+            {
+                AutoCapital = InputMethod.AutoCapitalType.None,
+                ActionButton = InputMethod.ActionButtonTitleType.Done,
+            };
+            if (it.Secret)
+            {
+                im.PanelLayout = InputMethod.PanelLayoutType.Password;
+                var hide = new PropertyMap();
+                hide.Add(HiddenInputProperty.Mode, new PropertyValue((int)HiddenInputModeType.ShowLastCharacter));
+                hide.Add(HiddenInputProperty.SubstituteCharacter, new PropertyValue((int)'*'));
+                hide.Add(HiddenInputProperty.ShowLastCharacterDuration, new PropertyValue(1000));
+                _field.HiddenInputSettings = hide;
+            }
+            _field.InputMethodSettings = im.OutputMap;
+            _box.Add(_field);
+            _error = Theme.Label("", 26, Theme.Negative, 60, 222, W - 120, 44, HorizontalAlignment.Center);
+            Panel.Add(_error);
+            string[] names = { "Save", "Cancel" };
+            for (int i = 0; i < 2; i++)
+            {
+                _btn[i] = Theme.Box(W / 2 - 330 + i * 340, 282, 320, 84, 0x3A3C42, 42);
+                _txt[i] = Theme.Label(names[i], 30, Theme.TextPrimary, 0, 0, 320, 84, HorizontalAlignment.Center);
+                _btn[i].Add(_txt[i]);
+                Panel.Add(_btn[i]);
+            }
+            Hint("Keyboard: Done or Back, then Save.     It can also be typed in the Web Panel.");
+            _field.KeyEvent += OnFieldKey;
+            _field.GetInputMethodContext().StatusChanged += OnKeyboard;
+        }
+
+        /// <summary>Open the keyboard. Only once the popup is on the screen: a view elsewhere cannot get the focus.</summary>
+        public void Edit()
+        {
+            _sel = -1;
+            Render();
+            FocusManager.Instance.FocusIndicator = new View();      // no frame of the toolkit around the field
+            FocusManager.Instance.SetCurrentFocusView(_field);
+            var c = _field.GetInputMethodContext();
+            c.Activate();
+            c.ShowInputPanel();
+        }
+
+        void Leave()
+        {
+            if (_closed || _sel >= 0) return;
+            _sel = 0;
+            _open = false;
+            _left = DateTime.UtcNow;
+            _field.GetInputMethodContext().HideInputPanel();
+            FocusManager.Instance.ClearFocus();
+            Render();
+        }
+
+        void OnKeyboard(object sender, InputMethodContext.StatusChangedEventArgs e)
+        {
+            bool was = _open;
+            _open = e.StatusChanged;
+            if (was && !_open) Leave();
+        }
+
+        bool OnFieldKey(object source, View.KeyEventArgs e)
+        {
+            if (e.Key.State != Tizen.NUI.Key.StateType.Down) return false;
+            return InField(Name(e.Key.KeyPressedName));
+        }
+
+        const string Done = "Done", Return = "Return";
+
+        /// <summary>The keyboard's own Done is told apart from OK on the remote, which picks a letter there. Deleting a
+        /// letter is not Back.</summary>
+        public override string Name(string pressed)
+        {
+            if (pressed == "Select") return Done;
+            if (pressed == "Cancel") return KeyNames.Back;
+            if (pressed == "BackSpace") return "";
+            string k = KeyNames.Normalise(pressed);
+            return k == KeyNames.Ok ? Return : k;
+        }
+
+        /// <summary>True when the key was for us and not a letter.</summary>
+        bool InField(string key)
+        {
+            switch (key)
+            {
+                case Done:
+                case KeyNames.Back: Leave(); return true;
+                case Return: if (_open) return false; Edit(); return true;
+            }
+            return false;
+        }
+
+        void Render()
+        {
+            _box.BackgroundColor = Theme.Hex(_sel < 0 ? Theme.Focus : 0xB8BAC0);
+            for (int i = 0; i < 2; i++)
+            {
+                _btn[i].BackgroundColor = Theme.Hex(i == _sel ? Theme.Focus : 0x3A3C42);
+                _txt[i].TextColor = Theme.Hex(i == _sel ? Theme.TextOnFocus : Theme.TextPrimary);
+            }
+        }
+
+        public override bool Key(string key)
+        {
+            if (_sel < 0) { InField(key); return true; }
+            double ms = (DateTime.UtcNow - _left).TotalMilliseconds;
+            if (ms >= 0 && ms < GraceMs) return true;
+            switch (key)
+            {
+                case KeyNames.Up: Edit(); return true;
+                case KeyNames.Left: _sel = 0; Render(); return true;
+                case KeyNames.Right: _sel = 1; Render(); return true;
+                case KeyNames.Back: return false;
+                case Done:
+                case Return:
+                    if (_sel == 1) return false;
+                    string s = _field.Text ?? "";
+                    if (_it.Secret && s.Length == 0) return false;      // nothing typed: the stored one stays
+                    if (!UserSettings.IsText(s)) { _error.Text = "No space at the start or end, please"; return true; }
+                    if (!_m.SetString(_it, s)) { _error.Text = "Could not save: " + (_m.SaveError ?? "unknown error"); return true; }
+                    _changed();
+                    return false;
+            }
+            return true;
+        }
+
+        public override void Close()
+        {
+            _closed = true;
+            try
+            {
+                _field.KeyEvent -= OnFieldKey;
+                var c = _field.GetInputMethodContext();
+                c.StatusChanged -= OnKeyboard;
+                c.HideInputPanel();
+                c.Deactivate();
+                FocusManager.Instance.ClearFocus();
+            }
+            catch (Exception e) { Tizen.Log.Warn("AMBSET", "keyboard: " + e.Message); }     // the popup must still go away
         }
     }
 

@@ -22,7 +22,7 @@ namespace TizenAmbilight
         static bool _capturePaused;
         static bool _pauseLogged;
 
-        /// <summary>Paused by the local API (see WebApi). Not stored: a restart of the service ends it.</summary>
+        /// <summary>Paused by the local API or MQTT (see WebApi, MqttBridge). Not stored: a restart of the service ends it.</summary>
         static volatile bool _apiPaused;
 
         static bool Paused { get { return _capturePaused || _apiPaused; } }
@@ -86,15 +86,10 @@ namespace TizenAmbilight
                     case "gmin": if (dv >= 0.5 && dv <= 3.0) cfg.GammaMin = dv; break;
                     case "gmax": if (dv >= 0.5 && dv <= 4.0) cfg.GammaMax = dv; break;
                     case "atau": if (dv >= 0.2 && dv <= 60.0) cfg.AdaptTauS = dv; break;
-                    // Backend switch. The `file` path (dc_request_capture_to_file_sync) had NOT been
-                    // exercised since the YUV/HDR rework, yet that rework edited it - a whole branch of
-                    // shipped, unrun code. This makes it reachable without a redeploy.
-                    // NOTE: the parser REQUIRES a numeric value (double.TryParse -> continue), so every
-                    // token takes a NUMBER. A string-valued token is silently dropped before it reaches
-                    // this switch. backend=1 selects the file path, anything else the video plane.
-                    // backend=2 forces the ppi_ve hardware sampler; 0 (or anything else) = video plane, which
-                    // hands over to the sampler by itself while the plane returns rc=-4 (DRM).
-                    case "backend": cfg.CaptureBackend = (iv == 1) ? "file" : (iv == 2) ? PpiCapture.BackendName : VideoPlaneCapture.BackendName;
+                    // Picture source: 2 forces the hardware sampler; anything else is the video plane, which hands
+                    // over to the sampler by itself while it returns rc=-4 (DRM). Numbers only: the parser drops
+                    // a token with a text value.
+                    case "backend": cfg.CaptureBackend = (iv == 2) ? PpiCapture.BackendName : VideoPlaneCapture.BackendName;
                                     L("backend switched to " + cfg.CaptureBackend); break;
                     case "ppibars": if (dv == 0 || dv == 1) PpiCapture.BarsEnabled = dv != 0; break;
                     case "ppigrid": if (dv == 1) PpiCapture.GridRequest = 1; break;

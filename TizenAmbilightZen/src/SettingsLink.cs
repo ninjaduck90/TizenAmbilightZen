@@ -252,6 +252,7 @@ namespace TizenAmbilight
                 { "settle_auto", SettleUiText() },
                 { "web_url", _webUrl },
                 { "web_error", _webError },
+                { "mqtt_state", MqttStateText },
             };
             try { UserSettings.Write(StatusPath, d); _statusErrLogged = false; }
             catch (Exception e)

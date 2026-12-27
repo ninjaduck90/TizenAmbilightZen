@@ -39,7 +39,6 @@ PATTERNS = [
 # test fixtures that assert a scanner rejects something, etc).
 ALLOWLIST_PATHS = (
     "tools/check-secrets.py",
-    "decoder-selftest/testdata/",
 )
 ALLOWLIST_MARKERS = (b"allowlist-secret", b"EXAMPLE_NOT_A_SECRET", b"placeholder")
 

@@ -433,7 +433,7 @@ anything, and use it to report vulnerabilities.
 * **Fork:** [dulfer/TizenAmbilight](https://github.com/dulfer/TizenAmbilight) by Dirk Dulfer: S95B /
   Tizen 6.5 hardware sampler path, DRM playback and the on-TV Settings app.
 * **This fork:** [ninjaduck90](https://github.com/ninjaduck90): calm streaming mode, presets, per-zone
-  glide, colour correction and the smoothing test page (see [What this fork adds](#what-this-fork-adds)),
+  glide, colour correction and the smoothing test page (see [What TizenAmbilightZen does differently](../README.md#what-tizenambilightzen-does-differently)),
   vibecoded with Claude and tested on the TV by ninjaduck90.
 
 The ambilight idea, the DRGB protocol and much hard-won practical detail come from

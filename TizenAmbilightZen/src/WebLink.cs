@@ -22,17 +22,36 @@ namespace TizenAmbilight
         static WebSettings _webSettings;            // set before _web, used by the panel's thread
         static Stats _webStats;                     // set once, before the I/O worker starts
 
-        // web panel thread only
-        static long _webSendOk;
-        static double _webFps = -1;
-        static DateTime _webFpsUtc = DateTime.MinValue;
+        /// <summary>Packets a second, measured between two requests. One per thread that asks.</summary>
+        sealed class SendRate
+        {
+            readonly double _minSec;
+            long _sent;
+            double _fps = -1;
+            DateTime _utc = DateTime.MinValue;
+            public SendRate(double minSec) { _minSec = minSec; }
+            /// <summary>-1 = not known yet: a rate needs two requests.</summary>
+            public double Next(Stats st, DateTime now)
+            {
+                double dt = (now - _utc).TotalSeconds;
+                if (dt < 0 || dt > _minSec)
+                {
+                    long sent = System.Threading.Interlocked.Read(ref st.SendOk);
+                    _fps = dt > 0 && dt < 300 ? (sent - _sent) / dt : -1;
+                    _utc = now;
+                    _sent = sent;
+                }
+                return _fps;
+            }
+        }
+        static readonly SendRate WebRate = new SendRate(1);     // two browsers asking at once share one rate
 
         /// <summary>I/O worker, once a second: bring panel and API in line with the settings. With both off
         /// this is one comparison.</summary>
         static void WebPanelStep(Config cfg)
         {
             bool panel = cfg.WebPanel, api = cfg.Api;
-            if (!api && _apiPaused) _apiPaused = false;     // nobody could end the pause any more
+            if (!api && !cfg.Mqtt && _apiPaused) _apiPaused = false;     // nobody could end the pause any more
             if (!panel && !api && _web == null) { if (_webError.Length > 0) _webError = ""; return; }
             string error = panel && !UserSettings.IsPin(cfg.WebPin) ? "No PIN set."
                          : api && !UserSettings.IsToken(cfg.ApiToken) ? "No valid API token set." : "";
@@ -106,20 +125,46 @@ namespace TizenAmbilight
             catch { return null; }
         }
 
-        /// <summary>The same values status.json holds. Web panel thread, only while a logged-in page or the API asks.</summary>
-        static Dictionary<string, object> WebStatus()
+        // ---------------------------------------------------------------- MQTT (see MqttBridge)
+
+        static MqttBridge _mqtt;                    // I/O worker only
+        static volatile string _mqttProblem = "";
+
+        /// <summary>For the row Connection. Render loop and web panel thread; a reference read is atomic.</summary>
+        static string MqttStateText { get { MqttBridge b = _mqtt; return b != null ? b.State : _mqttProblem; } }
+
+        /// <summary>I/O worker, once a second: connect, disconnect or connect anew after a change.</summary>
+        static void MqttStep(Config cfg)
+        {
+            if (!cfg.Mqtt && _mqtt == null) { if (_mqttProblem.Length > 0) _mqttProblem = ""; return; }
+            var o = new MqttBridge.Options { Host = cfg.MqttHost, Port = cfg.MqttPort, User = cfg.MqttUser, Password = cfg.MqttPassword, Id = cfg.MqttId };
+            if (_mqtt != null)
+            {
+                if (cfg.Mqtt && o.Same(_mqtt.Config)) return;
+                _mqtt.Stop();
+                if (!_mqtt.Done) return;            // look again in a second
+                _mqtt = null;
+                if (!cfg.Mqtt) return;
+            }
+            _mqttProblem = MqttBridge.Problem(o);
+            if (_mqttProblem.Length > 0) return;
+            var rate = new SendRate(10);
+            var settings = new WebSettings(LinkDir, System.IO.Path.Combine(LinkDir, UserSettings.DefaultsFileName), null);
+            _mqtt = MqttBridge.Start(o, settings, () => LiveStatus(rate), on => _apiPaused = on, L);
+        }
+
+        // ----------------------------------------------------------------
+
+        static Dictionary<string, object> WebStatus() { return LiveStatus(WebRate); }
+
+        /// <summary>The same values status.json holds. Called by the web panel's thread, only while a logged-in page or
+        /// the API asks, and by the MQTT thread while it is connected.</summary>
+        static Dictionary<string, object> LiveStatus(SendRate rate)
         {
             Config cfg = _cfg;
             Stats st = _webStats;
             DateTime now = DateTime.UtcNow;
-            double dt = (now - _webFpsUtc).TotalSeconds;
-            if (dt < 0 || dt > 1)                   // two browsers asking at once share one rate
-            {
-                long sent = System.Threading.Interlocked.Read(ref st.SendOk);
-                _webFps = dt > 0 && dt < 300 ? (sent - _webSendOk) / dt : -1;     // a rate needs two requests; Home Assistant asks every 30 s
-                _webFpsUtc = now;
-                _webSendOk = sent;
-            }
+            double fps = rate.Next(st, now);
             if (_webUrl.Length == 0) _webUrl = OwnUrl(cfg);
             var d = new Dictionary<string, object>(StringComparer.Ordinal)
             {
@@ -133,8 +178,9 @@ namespace TizenAmbilight
                 { "backend", st.BackendActive ?? "" },
                 { "web_url", _webUrl },
                 { "settle_auto", SettleUiText() },
+                { "mqtt_state", MqttStateText },
             };
-            if (_webFps >= 0) d["send_fps"] = _webFps;
+            if (fps >= 0) d["send_fps"] = fps;
             return d;
         }
     }

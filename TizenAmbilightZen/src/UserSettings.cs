@@ -190,6 +190,24 @@ namespace TizenAmbilight
             return true;
         }
 
+        /// <summary>The TV's id on the broker, part of every topic: 1 to 32 letters, digits, - or _.</summary>
+        public static bool IsMqttId(string s)
+        {
+            if (string.IsNullOrEmpty(s) || s.Length > 32) return false;
+            return IsToken(s.PadRight(16, '0'));
+        }
+
+        public const int MaxText = 128;
+
+        /// <summary>A user name or password; empty is fine. The config reader trims values, so spaces at the ends
+        /// would get lost.</summary>
+        public static bool IsText(string s)
+        {
+            if (s == null || s.Length > MaxText || s.Trim() != s) return false;
+            foreach (char c in s) if (char.IsControl(c)) return false;
+            return true;
+        }
+
         /// <summary>Strict dotted-quad IPv4 (no leading zeros, no hostnames): the WLED target is a
         /// raw UDP address, and a typo must be refused rather than stored.</summary>
         public static bool IsIPv4(string s)

@@ -5,7 +5,7 @@ using System.IO;
 
 namespace TizenAmbilight.Settings
 {
-    public enum ItemKind { Toggle, Number, Choice, Ip, Pin, Action, Info }
+    public enum ItemKind { Toggle, Number, Choice, Ip, Pin, Text, Action, Info }
 
     /// <summary>One row of the settings menu. Numbers are shown in display units; <see cref="Scale"/>
     /// converts to the stored unit (staleMs is shown in seconds and stored in milliseconds).</summary>
@@ -20,11 +20,20 @@ namespace TizenAmbilight.Settings
         public string ZeroLabel;                    // shown instead of 0 ("Auto", "Off", ...)
         public string[] Choices, ChoiceLabels;
         public string DefaultChoice;
+        public bool Secret;                         // never shown again, only whether it is set
         public bool Transient;                      // never written to settings.json
         public Func<SettingsModel, string> Info;    // Info rows: computed text
         public Func<SettingsModel, double> DynamicMax;
-        public Func<SettingsModel, bool> Dimmed;    // shown greyed out (setting currently has no effect)
+        public Func<SettingsModel, Block> BlockedBy; // greyed out (no effect now): why; null = in use
         public bool Advanced;                       // only shown while the page's "Show Advanced Settings" is on
+    }
+
+    /// <summary>Why a setting has no effect right now, and what to do to use it.</summary>
+    public sealed class Block
+    {
+        public readonly string Why, Fix;
+        public Block(string why, string fix) { Why = why; Fix = fix; }
+        public override string ToString() { return Why + ". " + Fix; }
     }
 
     public sealed class Category
@@ -48,6 +57,7 @@ namespace TizenAmbilight.Settings
         public const string SmoothTestKey = "_smoothTest";
         public const string WebPanelKey = "webPanel", WebPinKey = "webPin";
         public const string LocalApiKey = "apiEnabled", ApiTokenKey = "apiToken";
+        public const string MqttKey = "mqttEnabled", MqttIdKey = "mqttId";
         public const int MaxLeds = 490;             // WledOutput.MaxDrgbLeds
         public const int DefaultZones = 73;         // Ambilight.DefaultZoneCount
 
@@ -203,7 +213,12 @@ namespace TizenAmbilight.Settings
         {
             string s;
             if (it.Transient) return _transientText.TryGetValue(it.Key, out s) ? s : (it.DefaultChoice ?? "");
-            if (_cfg.TryGetString(it.Key, out s)) return s.Trim();
+            if (_cfg.TryGetString(it.Key, out s))
+            {
+                s = s.Trim();
+                // like the service: a source that is not offered (up to 1.4.0 there was also "file") is Video
+                return it.Key == "captureBackend" && Array.IndexOf(it.Choices, s) < 0 ? it.DefaultChoice : s;
+            }
             return it.Kind == ItemKind.Choice ? it.DefaultChoice : "";
         }
 
@@ -235,22 +250,37 @@ namespace TizenAmbilight.Settings
             return Clamp(it, v);
         }
 
+        // Web panel and MQTT each have a model of their own, on a thread of their own, for the same file: from
+        // reading it to writing it back, only one at a time, or one of two changes is lost.
+        static readonly object FileLock = new object();
+
         public bool SetNumber(SettingItem it, double shown)
         {
             double v = Clamp(it, shown);
             if (it.Transient) { _transient[it.Key] = v; return true; }
-            Sync();
-            _user[it.Key] = Math.Round(v * it.Scale, Math.Max(it.Decimals, 0) + 3);
-            return Save();
+            lock (FileLock)
+            {
+                Sync();
+                _user[it.Key] = Math.Round(v * it.Scale, Math.Max(it.Decimals, 0) + 3);
+                return Save();
+            }
         }
 
         public bool SetToggle(SettingItem it, bool on)
         {
             // The web panel never runs without a PIN: the first switch-on makes a random one.
-            Sync();
-            if (it.Key == WebPanelKey && on && !UserSettings.IsPin(GetString(Find(WebPinKey)))) _user[WebPinKey] = NewPin();
-            if (it.Key == LocalApiKey && on && !UserSettings.IsToken(ApiToken())) _user[ApiTokenKey] = NewToken();
-            return SetNumber(it, on ? 1 : 0);
+            if (it.Transient) return SetNumber(it, on ? 1 : 0);
+            lock (FileLock)
+            {
+                Sync();
+                if (it.Key == WebPanelKey && on && !UserSettings.IsPin(GetString(Find(WebPinKey)))) _user[WebPinKey] = NewPin();
+                if (it.Key == LocalApiKey && on && !UserSettings.IsToken(ApiToken())) _user[ApiTokenKey] = NewToken();
+                // tells two TVs on one broker apart, and stays the same so that Home Assistant knows this one again
+                string id;
+                if (it.Key == MqttKey && on && !(_cfg.TryGetString(MqttIdKey, out id) && UserSettings.IsMqttId(id))) _user[MqttIdKey] = NewToken().Substring(0, 8);
+                _user[it.Key] = on ? 1.0 : 0.0;
+                return Save();
+            }
         }
 
         string ApiToken() { string s; return _cfg.TryGetString(ApiTokenKey, out s) ? s.Trim() : ""; }
@@ -258,9 +288,12 @@ namespace TizenAmbilight.Settings
         /// <summary>Replace the API token; whoever has the old one is locked out.</summary>
         public bool RenewApiToken()
         {
-            Sync();
-            _user[ApiTokenKey] = NewToken();
-            return Save();
+            lock (FileLock)
+            {
+                Sync();
+                _user[ApiTokenKey] = NewToken();
+                return Save();
+            }
         }
 
         static string NewToken()
@@ -287,11 +320,15 @@ namespace TizenAmbilight.Settings
         {
             if (it.Kind == ItemKind.Ip && !(s.Length == 0 || UserSettings.IsIPv4(s))) return false;
             if (it.Kind == ItemKind.Pin && !UserSettings.IsPin(s)) return false;
+            if (it.Kind == ItemKind.Text && !UserSettings.IsText(s)) return false;
             if (it.Kind == ItemKind.Choice && Array.IndexOf(it.Choices, s) < 0) return false;
             if (it.Transient) { _transientText[it.Key] = s; return true; }
-            Sync();
-            _user[it.Key] = s;
-            return Save();
+            lock (FileLock)
+            {
+                Sync();
+                _user[it.Key] = s;
+                return Save();
+            }
         }
 
         bool Save()
@@ -393,11 +430,11 @@ namespace TizenAmbilight.Settings
         /// <param name="keepWebPanel">True from the web panel itself, which would lock the visitor out.</param>
         public bool Reset(bool keepWebPanel = false)
         {
-            if (keepWebPanel)
+            if (keepWebPanel) lock (FileLock)
             {
                 Sync();
                 var kept = new Dictionary<string, object>(StringComparer.Ordinal);
-                foreach (string k in new[] { WebPanelKey, WebPinKey, "webPort" })
+                foreach (string k in new[] { WebPanelKey, WebPinKey, "webPort", MqttIdKey })
                 {
                     object v;
                     if (_user.TryGetValue(k, out v)) kept[k] = v;
@@ -466,6 +503,26 @@ namespace TizenAmbilight.Settings
 
         static readonly string[] EdgeKeys = { "ledsTop", "ledsRight", "ledsBottom", "ledsLeft" };
 
+        /// <summary>Settings whose 0 is shown as "Auto (n)" by <see cref="Format"/>.</summary>
+        public bool ZeroIsAuto(SettingItem it) { return it.Key == "ledCount" || Array.IndexOf(EdgeKeys, it.Key) >= 0; }
+
+        /// <summary>Null while the setting has an effect.</summary>
+        public Block BlockOf(SettingItem it) { return it.BlockedBy != null ? it.BlockedBy(this) : null; }
+
+        /// <summary>Blocked while the style <paramref name="key"/> brings its own values (anything but Custom).</summary>
+        Block ByStyle(string key)
+        {
+            SettingItem style = Find(key);
+            return GetString(style) == "0" ? null
+                 : new Block("Set by " + style.Title + ": " + Format(style), "Choose Custom there to set it yourself.");
+        }
+
+        Block ByOff(string key)
+        {
+            SettingItem sw = Find(key);
+            return GetToggle(sw) ? null : new Block(sw.Title + " is off", "Turn it on first.");
+        }
+
         public string Format(SettingItem it)
         {
             switch (it.Kind)
@@ -475,8 +532,10 @@ namespace TizenAmbilight.Settings
                 case ItemKind.Action: return "";
                 case ItemKind.Pin:
                 case ItemKind.Ip:
+                case ItemKind.Text:
                 {
                     string s = GetString(it);
+                    if (it.Secret && s.Length > 0) return "Set";
                     return s.Length == 0 ? "Not set" : s;
                 }
                 case ItemKind.Choice:
@@ -530,6 +589,15 @@ namespace TizenAmbilight.Settings
             if (!string.IsNullOrEmpty(err)) return err;
             string url = Status.TryGetValue("web_url", out o) ? o as string : null;
             return string.IsNullOrEmpty(url) ? "Starting..." : url + path;
+        }
+
+        string MqttText()
+        {
+            if (!GetToggle(Find(MqttKey))) return "Off";
+            if (!StatusFresh) return "Shown while the service runs.";
+            object o;
+            string s = Status.TryGetValue("mqtt_state", out o) ? o as string : null;
+            return string.IsNullOrEmpty(s) ? "Starting..." : s;
         }
 
         string StatusText()
@@ -592,8 +660,8 @@ namespace TizenAmbilight.Settings
             general.Items.Add(new SettingItem
             {
                 Key = "captureBackend", Title = "Picture Source", Kind = ItemKind.Choice,
-                Choices = new[] { "video_plane", "ppi" , "file" },
-                ChoiceLabels = new[] { "Video (recommended)", "Hardware Sampler", "Screenshot (legacy)" },
+                Choices = new[] { "video_plane", "ppi" },
+                ChoiceLabels = new[] { "Video (recommended)", "Hardware Sampler" },
                 DefaultChoice = "video_plane",
                 Help = "Video reads the decoded picture and switches to the hardware sampler by itself for protected " +
                        "content. Choose Hardware Sampler on older TVs where Video stays dark."
@@ -658,7 +726,7 @@ namespace TizenAmbilight.Settings
             cats.Add(layout);
 
             var picture = new Category { Title = "Picture", Description = "HDMI sources (PS5, consoles, set-top boxes) and unprotected apps. Gamma, black level, white balance and yellow correction apply to streaming too." };
-            Func<SettingsModel, bool> colByPreset = m => m.GetString(m.Find("colourPreset")) != "0";
+            Func<SettingsModel, Block> colByPreset = m => m.ByStyle("colourPreset"), videoByPreset = m => m.ByStyle("videoPreset");
             picture.Items.Add(new SettingItem
             {
                 Key = "colourPreset", Title = "Colour Style", Kind = ItemKind.Choice,
@@ -668,7 +736,7 @@ namespace TizenAmbilight.Settings
             });
             picture.Items.Add(new SettingItem
             {
-                Dimmed = colByPreset,
+                BlockedBy = colByPreset,
                 Key = "adaptiveGamma", Title = "Auto Brightness", Kind = ItemKind.Toggle, Default = 1,
                 Help = "Follows the brightness of the scene: dark films stay subtle, bright scenes glow. Turn off to use Gamma."
             });
@@ -676,12 +744,13 @@ namespace TizenAmbilight.Settings
             {
                 Key = "gamma", Title = "Gamma", Kind = ItemKind.Number, Min = 1.0, Max = 4.0, Default = 1.5,
                 Step = 0.05, BigStep = 0.5, Decimals = 2,
-                Dimmed = m => m.GetString(m.Find("colourPreset")) != "0" || m.GetToggle(m.Find("adaptiveGamma")),
+                BlockedBy = m => m.ByStyle("colourPreset") ?? (m.GetToggle(m.Find("adaptiveGamma"))
+                    ? new Block("Auto Brightness is on", "Turn it off to use this setting.") : null),
                 Help = "Brightness curve when Auto Brightness is off. Lower is brighter in dark scenes."
             });
             picture.Items.Add(new SettingItem
             {
-                Dimmed = colByPreset, Key = "saturation", Title = "Colour", Kind = ItemKind.Number, Min = 0, Max = 2.0, Default = 1.0,
+                BlockedBy = colByPreset, Key = "saturation", Title = "Colour", Kind = ItemKind.Number, Min = 0, Max = 2.0, Default = 1.0,
                 Step = 0.05, BigStep = 0.25, Decimals = 2,
                 Help = "HDMI only (PS5 and other unprotected sources). Colour intensity of the LEDs. 1.00 matches the picture; up to about 1.40 for a more vivid look. Streaming has its own Streaming Colour."
             });
@@ -721,33 +790,33 @@ namespace TizenAmbilight.Settings
             });
             picture.Items.Add(new SettingItem
             {
-                Dimmed = m => m.GetString(m.Find("videoPreset")) != "0",
+                BlockedBy = videoByPreset,
                 Key = "alpha", Title = "Response Speed", Kind = ItemKind.Number, Min = 0.02, Max = 1.0, Default = 0.25,
                 Step = 0.01, BigStep = 0.1, Decimals = 2,
                 Help = "HDMI only (PS5 and other unprotected sources). How quickly the LEDs follow the picture. Lower is smoother; scene cuts always react fast."
             });
             picture.Items.Add(new SettingItem
             {
-                Dimmed = colByPreset, Key = "spatial", Title = "Colour Blend", Kind = ItemKind.Number, Min = 0, Max = 1.0, Default = 0.5,
+                BlockedBy = colByPreset, Key = "spatial", Title = "Colour Blend", Kind = ItemKind.Number, Min = 0, Max = 1.0, Default = 0.5,
                 Step = 0.05, BigStep = 0.25, Decimals = 2, ZeroLabel = "Off",
                 Help = "HDMI only (one zone per LED). Blends neighbouring zones into one soft halo. Lower keeps separate colours (red left, blue right) apart and more vivid. Streaming has its own Streaming Colour Blend."
             });
             picture.Items.Add(new SettingItem
             {
-                Dimmed = colByPreset, Key = "black", Title = "Black Level", Kind = ItemKind.Number, Min = 0, Max = 60, Default = 12,
+                BlockedBy = colByPreset, Key = "black", Title = "Black Level", Kind = ItemKind.Number, Min = 0, Max = 60, Default = 12,
                 Step = 1, BigStep = 5,
                 Help = "Values below this stay off. Lower shows more of dark, coloured scenes; raise it only if black scenes glow."
             });
             picture.Items.Add(new SettingItem
             {
-                Dimmed = m => m.GetString(m.Find("videoPreset")) != "0",
+                BlockedBy = videoByPreset,
                 Key = "videoCalm", Title = "Still Picture Calm", Kind = ItemKind.Number, Min = 0, Max = 40, Default = 3,
                 Step = 1, BigStep = 5, ZeroLabel = "Off",
                 Help = "HDMI only (PS5 and other unprotected sources): ignores tiny changes up to this size, so a still picture stays still. 3 to 6."
             });
             picture.Items.Add(new SettingItem
             {
-                Dimmed = m => m.GetString(m.Find("videoPreset")) != "0",
+                BlockedBy = videoByPreset,
                 Key = "videoCut", Title = "Scene Cut Threshold", Kind = ItemKind.Number, Min = 0, Max = 255, Default = 40,
                 Step = 2, BigStep = 20,
                 Help = "HDMI only (PS5 and other unprotected sources): how much one zone must change to follow quickly. Higher is calmer."
@@ -784,7 +853,7 @@ namespace TizenAmbilight.Settings
             cats.Add(picture);
 
             var stream = new Category { Title = "Streaming", Description = "Only protected (DRM) apps like Netflix and Disney+, where the TV allows just a few measuring points. No effect on HDMI or the PS5." };
-            Func<SettingsModel, bool> ppiByPreset = m => m.GetString(m.Find("ppiPreset")) != "0";
+            Func<SettingsModel, Block> ppiByPreset = m => m.ByStyle("ppiPreset");
             stream.Items.Add(new SettingItem
             {
                 Key = "ppiPreset", Title = "Style", Kind = ItemKind.Choice,
@@ -794,35 +863,35 @@ namespace TizenAmbilight.Settings
             });
             stream.Items.Add(new SettingItem
             {
-                Dimmed = ppiByPreset, Key = "ppiAlpha", Title = "Streaming Smoothness", Kind = ItemKind.Number, Min = 0.02, Max = 1.0, Default = 0.12,
+                BlockedBy = ppiByPreset, Key = "ppiAlpha", Title = "Streaming Smoothness", Kind = ItemKind.Number, Min = 0.02, Max = 1.0, Default = 0.12,
                 Step = 0.01, BigStep = 0.1, Decimals = 2,
                 Help = "How quickly the LEDs follow protected streaming apps. Lower is calmer: 0.12 glides over about a third of a second, 0.06 over half a second."
             });
             stream.Items.Add(new SettingItem
             {
-                Dimmed = ppiByPreset, Key = "ppiDespike", Title = "Ignore Single Glitches", Kind = ItemKind.Toggle, Default = 1,
+                BlockedBy = ppiByPreset, Key = "ppiDespike", Title = "Ignore Single Glitches", Kind = ItemKind.Toggle, Default = 1,
                 Help = "Uses the middle of the last three measurements, so one wrong reading never reaches the LEDs. Adds one measurement of delay."
             });
             stream.Items.Add(new SettingItem
             {
-                Dimmed = ppiByPreset, Key = "ppiDeadband", Title = "Still Picture Calm", Kind = ItemKind.Number, Min = 0, Max = 40, Default = 3,
+                BlockedBy = ppiByPreset, Key = "ppiDeadband", Title = "Still Picture Calm", Kind = ItemKind.Number, Min = 0, Max = 40, Default = 3,
                 Step = 1, BigStep = 5, ZeroLabel = "Off",
                 Help = "Ignores tiny changes up to this size, so measurement noise on a still picture does not flicker. 3 to 6 is enough."
             });
             stream.Items.Add(new SettingItem
             {
-                Dimmed = ppiByPreset, Key = "ppiPunch", Title = "Flash on Scene Cuts", Kind = ItemKind.Toggle, Default = 0,
+                BlockedBy = ppiByPreset, Key = "ppiPunch", Title = "Flash on Scene Cuts", Kind = ItemKind.Toggle, Default = 0,
                 Help = "A short brightness boost on hard cuts. Off keeps streaming calm."
             });
             stream.Items.Add(new SettingItem
             {
-                Dimmed = ppiByPreset, Key = "ppiCutAlpha", Title = "Scene Change Speed", Kind = ItemKind.Number, Min = 0.02, Max = 1.0, Default = 0.25,
+                BlockedBy = ppiByPreset, Key = "ppiCutAlpha", Title = "Scene Change Speed", Kind = ItemKind.Number, Min = 0.02, Max = 1.0, Default = 0.25,
                 Step = 0.01, BigStep = 0.1, Decimals = 2,
                 Help = "How fast the LEDs glide into a new scene. 0.25 crossfades in about a fifth of a second; lower is softer."
             });
             stream.Items.Add(new SettingItem
             {
-                Dimmed = ppiByPreset, Key = "ppiAlphaCut", Title = "Scene Cut Threshold", Kind = ItemKind.Number, Min = 0, Max = 200, Default = 60,
+                BlockedBy = ppiByPreset, Key = "ppiAlphaCut", Title = "Scene Cut Threshold", Kind = ItemKind.Number, Min = 0, Max = 200, Default = 60,
                 Step = 2, BigStep = 20, Unit = "", 
                 Help = "How much one spot must change to count as new (a scene cut or a streak along the edge); it then glides in at Scene Change Speed. Lower catches more; 200 means never."
             });
@@ -932,8 +1001,7 @@ namespace TizenAmbilight.Settings
             var support = new Category { Title = "Support", Description = "Advanced options, reset and version information." };
             support.Items.Add(new SettingItem
             {
-                Key = "ppiZones", Title = "Sampler Points",
-                Dimmed = m => m.GetString(m.Find("captureBackend")) == "file", Kind = ItemKind.Number, Min = 4, Max = 73, Default = 24,
+                Key = "ppiZones", Title = "Sampler Points", Kind = ItemKind.Number, Min = 4, Max = 73, Default = 24,
                 Step = 1, BigStep = 4,
                 Help = "Streaming (protected apps) only. Points the hardware sampler measures round the screen. More is finer but each updates more slowly. HDMI outside Game Mode uses one zone per LED; Game Mode (e.g. PS5) uses its own fixed 10 points."
             });
@@ -971,7 +1039,7 @@ namespace TizenAmbilight.Settings
             web.Items.Add(new SettingItem
             {
                 Key = WebPinKey, Title = "PIN", Kind = ItemKind.Pin,
-                Dimmed = m => !m.GetToggle(m.Find(WebPanelKey)),
+                BlockedBy = m => m.ByOff(WebPanelKey),
                 Help = "Six digits the browser asks for. A random PIN is made when you first turn the panel on. " +
                        "A new PIN logs every browser out."
             });
@@ -1003,10 +1071,44 @@ namespace TizenAmbilight.Settings
             api.Items.Add(new SettingItem
             {
                 Key = "_apiNewToken", Title = "New Token", Kind = ItemKind.Action,
-                Dimmed = m => !m.GetToggle(m.Find(LocalApiKey)),
+                BlockedBy = m => m.ByOff(LocalApiKey),
                 Help = "Makes a new random token. The old one stops working at once."
             });
             cats.Add(api);
+
+            var mqtt = new Category { Title = "MQTT" };
+            mqtt.Items.Add(new SettingItem
+            {
+                Key = MqttKey, Title = "MQTT", Kind = ItemKind.Toggle, Default = 0,
+                Help = "The TV appears in Home Assistant by itself, with a control for every light setting. " +
+                       "Needs an MQTT broker, for example the Mosquitto app of Home Assistant. Off: no connection."
+            });
+            mqtt.Items.Add(new SettingItem
+            {
+                Key = "_mqttInfo", Title = "Connection", Kind = ItemKind.Info, Info = m => m.MqttText(),
+                Help = "Whether the broker answers, and if not, why."
+            });
+            mqtt.Items.Add(new SettingItem
+            {
+                Key = "mqttHost", Title = "Broker Address", Kind = ItemKind.Ip,
+                Help = "The IPv4 address of the broker in your home network. With the Mosquitto app it is the address of Home Assistant."
+            });
+            mqtt.Items.Add(new SettingItem
+            {
+                Key = "mqttUser", Title = "User Name", Kind = ItemKind.Text,
+                Help = "The user name for the broker. Easier to type in the Web Panel."
+            });
+            mqtt.Items.Add(new SettingItem
+            {
+                Key = "mqttPassword", Title = "Password", Kind = ItemKind.Text, Secret = true,
+                Help = "Sent unencrypted in your home network, so use one you use nowhere else. Easier to type in the Web Panel; never shown again."
+            });
+            mqtt.Items.Add(new SettingItem
+            {
+                Key = "mqttPort", Title = "Broker Port", Kind = ItemKind.Number, Min = 1, Max = 65535, Default = 1883,
+                Step = 1, BigStep = 100, Help = "1883 unless you changed it in the broker. Encrypted connections (8883) are not supported."
+            });
+            cats.Add(mqtt);
             return Regroup(cats);
         }
 
@@ -1063,6 +1165,8 @@ namespace TizenAmbilight.Settings
                  new[] { WebPanelKey, WebPinKey, "_webInfo" }, null);
             page("Home Assistant", "Let Home Assistant or a script switch the light and read its status. Set-up guide: docs/home-assistant.md on GitHub.",
                  new[] { LocalApiKey, "_apiInfo", "_apiToken", "_apiNewToken" }, null);
+            page("MQTT", "Every light setting in Home Assistant, through your MQTT broker. Set-up guide: docs/mqtt.md on GitHub.",
+                 new[] { MqttKey, "_mqttInfo", "mqttHost", "mqttPort", "mqttUser", "mqttPassword" }, null);
             page("More", "Import, reset and version information.",
                  new[] { "_import", "_reset", "_about" }, null);
             return cats;

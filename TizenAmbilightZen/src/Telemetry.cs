@@ -13,8 +13,7 @@ namespace TizenAmbilight
 
         sealed class Stats
         {
-            public long CaptureOk, CaptureFail, DecodeFail, Frames;
-            public long JpegFramesSkipped;      // captured a non-PNG format we cannot decode yet
+            public long CaptureOk, CaptureFail, Frames;
             public long VideoPlaneFrames;       // frames delivered by the in-memory video-plane backend
             public long PpiFrames, PpiWindow;   // full sweeps delivered by the ppi_ve hardware sampler
             public long PpiSwitches;            // plane<->sampler handovers
@@ -32,7 +31,7 @@ namespace TizenAmbilight
             public long WindowFrames;
             public long LoopExceptions;         // unexpected throws caught by the loop guard
             public long ConsecutiveFails;       // reset by any usable frame; drives the blackout
-            public double SumCapture, SumDecode, SumTotal, SumZones, SumSmooth;
+            public double SumCapture, SumTotal, SumZones, SumSmooth;
             public long SendOk, SendFail;
             // ---- power-state telemetry (new; the existing counters above are untouched) ----
             public string PowerState = "unknown";   // last observed: on / standby / unknown->assume_on
@@ -44,18 +43,14 @@ namespace TizenAmbilight
             public string LastSendErr;
             public string LastStatus = "";
             public string LastDims = "";
-            public string LastRetPath = "";
-            public long LastFileBytes = -1;   // size of the file the FILE backend wrote; -1 in the video-plane
-            /// <summary>Bytes of the frame that actually fed the strip. In the video-plane backend there is
-            /// no file, and this was being reported as `last_file_bytes` - a memory size under a file name.</summary>
+            /// <summary>Bytes of the frame that actually fed the strip (in memory, there is no file).</summary>
             public long FrameBytes = -1;
             public double LastDelta;
             public readonly Stopwatch Window = Stopwatch.StartNew();
             public readonly DateTime RunStart = DateTime.UtcNow;
         }
 
-        static void MaybePost(Config cfg, string captureDir,
-                              ZoneLayout layout, ZoneColors smoothed, Stats st)
+        static void MaybePost(Config cfg, ZoneLayout layout, ZoneColors smoothed, Stats st)
         {
             if (st.Window.Elapsed.TotalSeconds < cfg.StatsIntervalSec) return;
 
@@ -78,13 +73,10 @@ namespace TizenAmbilight
                 { "frames_this_window", st.WindowFrames },
                 { "capture_ok", st.CaptureOk },
                 { "capture_fail", st.CaptureFail },
-                { "decode_fail", st.DecodeFail },
-                { "frames_skipped_no_decoder", st.JpegFramesSkipped },
                 { "frames_decoded_total", st.Frames },
                 { "loop_exceptions", st.LoopExceptions },
                 { "consecutive_fail", st.ConsecutiveFails },
                 { "mean_capture_ms", n > 0 ? st.SumCapture / n : 0.0 },
-                { "mean_decode_ms", n > 0 ? st.SumDecode / n : 0.0 },
                 { "mean_total_frame_ms", n > 0 ? st.SumTotal / n : 0.0 },
                 { "mean_zone_ms", n > 0 ? st.SumZones / n : 0.0 },
                 { "mean_smooth_ms", n > 0 ? st.SumSmooth / n : 0.0 },
@@ -92,14 +84,7 @@ namespace TizenAmbilight
                 { "window_fps", windowSec > 0 ? st.WindowFrames / windowSec : 0.0 },
                 { "last_dims", st.LastDims ?? "" },
                 { "last_status", st.LastStatus ?? "" },
-                { "last_ret_path", st.LastRetPath ?? "" },
                 { "frame_bytes", st.FrameBytes },
-                { "last_file_bytes", st.LastFileBytes },
-                { "requested_file_name", CaptureFileName },
-                { "requested_width", (long)cfg.RequestWidth },
-                { "requested_height", (long)cfg.RequestHeight },
-                { "compress_type", (long)cfg.CompressType },
-                { "capture_dir_in_use", captureDir },
                 { "smoothed_vs_raw_mean_delta", st.LastDelta },
                 { "uptime_s", runSec },
                 { "output_enabled", cfg.OutputEnabled },
@@ -264,15 +249,13 @@ namespace TizenAmbilight
 
             st.WindowFrames = 0;
             st.PpiWindow = 0;
-            st.SumCapture = 0; st.SumZones = 0; st.SumTotal = 0; st.SumSmooth = 0; st.SumDecode = 0;
+            st.SumCapture = 0; st.SumZones = 0; st.SumTotal = 0; st.SumSmooth = 0;
             st.Window.Restart();
         }
 
         // ================================================================ one-off reports
 
-        static Dictionary<string, object> BuildReport(Config cfg, string selfTest, string libInitError,
-                                                      string captureDir, Dictionary<string, object> discovery,
-                                                      string phase, Stats st)
+        static Dictionary<string, object> BuildReport(Config cfg, string libInitError, string phase, Stats st)
         {
             var r = new Dictionary<string, object>
             {
@@ -282,18 +265,11 @@ namespace TizenAmbilight
                 { "phase", phase },
                 { "uptime_s", (DateTime.UtcNow - ProcessStartUtc).TotalSeconds },
                 { "config", cfg.ToJson() },
-                { "png_decoder_self_test", selfTest },
-                { "capture_symbol", CaptureApi.Symbol },
-                { "capture_library", CaptureApi.LibName },
-                { "capture_library_resolved_path", CaptureApi.ResolvedPath },
                 { "capture_library_error", libInitError ?? "" },
-                { "capture_dir", captureDir ?? "" },
-                { "capture_file", CaptureFileName },
                 { "output_enabled", cfg.OutputEnabled },
                 { "capture_ok", st != null ? st.CaptureOk : 0 },
                 { "capture_fail", st != null ? st.CaptureFail : 0 },
             };
-            if (discovery != null) r["dir_discovery"] = discovery;
             if (st != null) r["loop_exceptions"] = st.LoopExceptions;
             lock (_logLock) { r["log"] = new List<object>(Log); }
             return r;

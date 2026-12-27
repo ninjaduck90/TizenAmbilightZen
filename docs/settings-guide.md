@@ -24,12 +24,20 @@ updates and apply to the LED strip within about a second. The key in `code` is t
 | **Tests** | moving test patterns on the strip |
 | **Web Panel** | the settings in the browser: on/off, PIN, address |
 | **Home Assistant** | the local API: on/off, address, token |
+| **MQTT** | every setting in Home Assistant: on/off, connection, broker address, user, password |
 | **More** | import from the original app, reset, version |
 
 Each page with details has **Show Advanced Settings**. A **Style** other than *Custom* sets the
-motion values for you; those rows are then greyed out. All keys are unchanged from 1.2.x, so stored
-values keep working after an update. The old *Profiles* page is gone; values a profile once wrote
+motion values for you, and a **Colour Style** the colour values. Those rows are then greyed out and say which
+setting is in charge, for example *Set by Colour Style: Natural*; choose *Custom* there to set them yourself.
+All keys are unchanged from 1.2.x, so stored values keep working after an update. The old *Profiles* page is gone; values a profile once wrote
 stay as they are.
+
+## Ambilight page
+
+**Ambilight** (`outputEnabled`) switches the light, **Restart Service** starts the service again. **Picture Source**
+(`captureBackend`): *Video (recommended)* reads the picture and changes to the hardware sampler by itself for protected
+apps. *Hardware Sampler* uses only the measuring points, for older TVs where Video stays dark.
 
 ## HDMI / PS5 page
 
@@ -212,3 +220,9 @@ returns to the installed defaults.
 **Local API** lets Home Assistant or a script in the same network switch and pause the light and read its status.
 The first switch-on makes a random **Token**; **New Token** replaces it. Set-up, ready-made configuration and all
 commands: [Home Assistant guide](home-assistant.md).
+
+## MQTT page
+
+**MQTT** connects to the broker in your home network; the TV then appears in Home Assistant with a control for every
+light setting. **Connection** shows whether it works, and if not, why. User name and password are typed with the TV's on-screen keyboard or, easier, in the Web Panel.
+Off (the default) there is no connection. Set-up and topics: [MQTT guide](mqtt.md).

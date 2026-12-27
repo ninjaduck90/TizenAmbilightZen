@@ -28,7 +28,7 @@ dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p
 ```
 
 The output is `TizenAmbilightZen/bin/Release/tizen90/dev.ninjaduck90.TizenAmbilightZen-<version>.tpk`.
-The on-TV **Ambilight Settings** app is a second, separate package. Build it the same way:
+The on-TV **TizenAmbilightZen Settings** app is a second, separate package. Build it the same way:
 
 ```bash
 dotnet msbuild TizenAmbilightZen.Settings/TizenAmbilightZen.Settings.csproj -restore -t:Rebuild -p:Configuration=Release
@@ -49,8 +49,8 @@ podman run --rm -v "$PWD":/src:Z -w /src mcr.microsoft.com/dotnet/sdk:8.0 \
   dotnet msbuild TizenAmbilightZen/TizenAmbilightZen.csproj -restore -t:Rebuild -p:Configuration=Release
 ```
 
-The project has **zero NuGet dependencies** by design. The PNG and baseline-JPEG decoders, the JSON
-reader and writer, and the capture P/Invoke are all first-party code. Keep it that way.
+The project has **zero NuGet dependencies** by design. The JSON reader
+and writer and the capture P/Invoke are all first-party code. Keep it that way.
 
 ## Sign and install with your own certificate
 
@@ -84,7 +84,7 @@ for the S95B and needs no full SDK.
    tizen install -n dev.ninjaduck90.TizenAmbilightZen-1.2.2.tpk -t <device-name>
    ```
 
-   Read [Updating safely](../README.md#updating-safely) before installing over a running copy.
+   Read [Updating safely](upstream-README.md#updating-safely) before installing over a running copy.
 
 Signing material (`*.p12`, `profiles.xml`, `author-signature.xml`, ...) is gitignored and must never be
 committed. Run `python3 tools/check-secrets.py --staged` before each commit, or install it as a
@@ -160,40 +160,26 @@ successful install proves capture is producing fresh colours.
 ## Tests
 
 `decoder-selftest/` is a plain `net8.0` console harness. It compiles the **same source files** as the
-app (decoders, zone engine, WLED packet builder, JSON, config parser, power-state parser, colour maths)
+app (zone engine, WLED packet builder, JSON, config parser, power-state parser, colour maths, web panel, API, MQTT)
 and checks them on the host:
 
 ```bash
 dotnet run --project decoder-selftest/DecoderSelfTest.csproj     # ends "PASSED n   FAILED 0"
 ```
 
-* PNG decoding is byte-compared against hand-written PNGs, one per scanline filter type.
-* JPEG decoding is compared against real JPEGs encoded by Pillow, with **libjpeg-turbo's** decode as the
-  reference, across 4:4:4 / 4:2:2 / 4:2:0, grayscale, restart markers and odd dimensions (worst
-  per-channel error 3/255). Both decoders must **refuse** what they do not support (CMYK, progressive,
-  12-bit, truncated input) rather than decode it wrongly.
 * Zone layout, EMA arithmetic, DRGB packets and LED mapping, `config.json` parsing and power-state
-  extraction are covered as well.
+  extraction.
 * `RgbMeasureApi` discovery covers legacy `cs_ve`, middle-generation `ve` and newer `ppi_ve`
   exports, family preference, missing/partial families and invalid sampler conditions.
 * The TV settings layer: `settings.json` precedence over `config.json`, atomic write and read-back,
   IPv4 validation, heartbeat freshness, per-edge LED counts, the edge colour test, and the settings
   app's model (`SettingsModel.cs`: defaults, clamping, units, persistence across restarts, reset).
-  At build v8 the harness reports **122 passed, 0 failed**.
-
-The test data is generated, then checked in. To regenerate it (the JPEG cases need Pillow):
-
-```bash
-cd decoder-selftest && python3 gen_testdata.py && python3 gen_jpeg_testdata.py
-```
 
 A new shared source file must be added to `DecoderSelfTest.csproj` with `<Compile Include=...>`, or the
-harness will not see it. The Tizen and P/Invoke layer (`VideoPlaneCapture` capture calls, `CaptureApi`,
+harness will not see it. The Tizen and P/Invoke layer (`VideoPlaneCapture` capture calls,
 `PpiCapture` native calls, `Preference`) cannot run off the TV and is not unit-tested. Linking
 `PpiCapture.cs` into the harness checks compilation, not native hardware behaviour. The NUI screens of
 the settings app (`TizenAmbilightZen.Settings/src/SettingsApp.cs`, `Ui.cs`) need a TV or the emulator.
-On the device, `PngSelfTest.cs` checks the
-PNG decoder at every start and reports PASS/FAIL in the startup telemetry.
 
 ## Diagnostics: telemetry and frame dumps
 
@@ -244,18 +230,23 @@ restricted on the tested S95B; empty output must not be interpreted as a success
 | `TizenAmbilightZen/src/Lifecycle.cs` | shutdown and the blackout paths |
 | `TizenAmbilightZen/src/Telemetry.cs` | run statistics and reports |
 | `TizenAmbilightZen/src/VideoPlaneCapture.cs` | default backend: `libvideo-capture`, YUV→RGB, HDR, gamut |
-| `TizenAmbilightZen/src/CaptureApi.cs` | legacy file backend: `dc_request_capture_to_file_sync` |
 | `TizenAmbilightZen/src/RgbMeasureApi.cs` | host-testable complete-family discovery and condition guards |
 | `TizenAmbilightZen/src/PpiCapture.cs` | independent hardware RGB sampler, native calls, probes and telemetry |
 | `TizenAmbilightZen/src/PpiBackend.cs` | sampler initialization and automatic DRM handover glue |
+| `TizenAmbilightZen/src/SettleAuto.cs` | Auto Measure Wait |
+| `TizenAmbilightZen/src/PlaneGate.cs`, `ForegroundProbe.cs` | when the sampler takes over and when app menus stay dark; which kind of app is in front |
+| `TizenAmbilightZen/src/Glide.cs`, `ColourAreas.cs` | per-zone glide; grouping of neighbouring areas |
+| `TizenAmbilightZen/src/WebPanel.cs`, `WebPages.cs`, `WebSettings.cs`, `WebApi.cs` | web panel and local API, both optional |
+| `TizenAmbilightZen/src/MqttClient.cs`, `MqttBridge.cs` | optional MQTT connection with Home Assistant discovery |
+| `TizenAmbilightZen/src/WebLink.cs` | starts and stops web panel, API and MQTT outside the render loop |
 | `TizenAmbilightZen/src/ZoneEngine.cs` | zone layout, per-zone averaging, smoothing helpers |
 | `TizenAmbilightZen/src/WledOutput.cs` | DRGB packet building, mapping, tone LUT, UDP send |
 | `TizenAmbilightZen/src/PowerState.cs` | TV local-API power probe |
-| `TizenAmbilightZen/src/PngDecoder.cs`, `JpegDecoder.cs`, `Json.cs`, `PngSelfTest.cs` | first-party codecs and checks |
+| `TizenAmbilightZen/src/Json.cs` | first-party JSON writer and HTTP POST |
 | `TizenAmbilightZen/src/UserSettings.cs` | `settings.json`, heartbeat and status files shared with the settings app |
 | `TizenAmbilightZen/src/SettingsLink.cs` | service side of the settings app: edge colour test, `status.json` |
 | `TizenAmbilightZen.Settings/` | on-TV settings app (NUI): `SettingsModel.cs` (menu, values, persistence), `Ui.cs` (rows, popups), `SettingsApp.cs` (screen, keys, service link) |
-| `decoder-selftest/` | host test harness and its generated test data |
+| `decoder-selftest/` | host test harness |
 | `tools/` | control server, telemetry collector, secret scanner, catalog-entry check |
 | `packaging/apps2samsung/` | the tizen-community-packages catalog entry |
 

@@ -6,6 +6,8 @@ The service on the TV can offer a small HTTP API in your home network. With it H
 - **pause** it for a while, so that another source such as Hyperion can use the same WLED strip,
 - **read its status**.
 
+To change **every setting** from Home Assistant, use [MQTT](mqtt.md) instead or as well.
+
 It is off by default. It needs version 1.4.0 or later of **both** apps on the TV.
 
 You need about ten minutes. What you do: switch the API on at the TV, copy one password (the *token*), paste two

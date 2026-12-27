@@ -247,45 +247,6 @@ namespace TizenAmbilight
                    (BandFrac * 100.0).ToString("0.#") + "% of each dimension, inward from the edge)";
         }
 
-        /// <summary>Average every pixel of every zone in one pass over the zones. The centre of
-        /// the frame is never touched. Returns a fresh raw ZoneColors (not smoothed).</summary>
-        public ZoneColors Extract(PngImage img)
-        {
-            var outCols = new ZoneColors(Zones.Length);
-            byte[] px = img.Rgba;
-            int stride = img.Width * 4;
-
-            for (int z = 0; z < Zones.Length; z++)
-            {
-                Zone zn = Zones[z];
-                // Never trust the layout to be inside the frame (see the clamp in the constructor).
-                int x0 = Math.Max(0, Math.Min(zn.X0, img.Width));
-                int x1 = Math.Max(x0, Math.Min(zn.X1, img.Width));
-                int y0 = Math.Max(0, Math.Min(zn.Y0, img.Height));
-                int y1 = Math.Max(y0, Math.Min(zn.Y1, img.Height));
-                long sr = 0, sg = 0, sb = 0, n = 0;
-
-                for (int y = y0; y < y1; y++)
-                {
-                    int row = y * stride;
-                    for (int x = x0; x < x1; x++)
-                    {
-                        int o = row + x * 4;
-                        sr += px[o];
-                        sg += px[o + 1];
-                        sb += px[o + 2];
-                        n++;
-                    }
-                }
-
-                if (n == 0) { outCols.R[z] = 0; outCols.G[z] = 0; outCols.B[z] = 0; continue; }
-                outCols.R[z] = (byte)((sr + n / 2) / n);
-                outCols.G[z] = (byte)((sg + n / 2) / n);
-                outCols.B[z] = (byte)((sb + n / 2) / n);
-            }
-            return outCols;
-        }
-
         /// <summary>Average each zone in YUV and run the colour matrix ONCE PER ZONE.
         ///
         /// Three things this fixes, all of which the RGB path got wrong:

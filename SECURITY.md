@@ -23,6 +23,7 @@ trade-off, and it is the single most important thing to understand about it:
 | Telemetry (`<probeEndpoint>/probe`) | unauthenticated HTTP POST of JSON | anyone who can reach the host |
 | Web panel (TCP 8790, **off by default**) | shows and changes the settings over plain HTTP, six-digit PIN | home network addresses only (private IPv4 ranges), and only while it is on |
 | Local API (TCP 8790, **off by default**) | switches and pauses the light, reads its status, over plain HTTP with a 128-bit random token | home network addresses only, and only while it is on |
+| MQTT (**off by default**) | outgoing connection to a broker in the home network, plain TCP, user name and password | whoever may write to that broker can change the light settings |
 | TV local API (`127.0.0.1:8001`) | polled for power state | the app only (loopback) |
 
 Out of the box the app sends nothing anywhere: `wledIp`, `controlUrl` and `probeEndpoint` are empty
@@ -43,6 +44,11 @@ The local API ([docs/home-assistant.md](docs/home-assistant.md)) needs its token
 nothing but switching, pausing and the status. It too can be read by someone recording the network; *New Token* in the
 Settings app replaces it. It is stored as text in `settings.json`, shown on the TV and to a logged-in web panel, and never logged
 or sent with the telemetry.
+
+MQTT ([docs/mqtt.md](docs/mqtt.md)) opens no port. The broker password travels unencrypted, from the browser to the TV and from the TV to
+the broker, and is stored as text in `settings.json`; it is never shown again, logged or sent with the telemetry. Through the broker only
+light settings can be changed, with the same checks as in the panel: not the WLED address, the PIN, the token, or the
+switches of the panel, the API and MQTT itself.
 
 Consequences you should accept knowingly:
 

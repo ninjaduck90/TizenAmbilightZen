@@ -40,7 +40,7 @@ main{max-width:720px;padding:22px 16px 60px;margin:0 auto}.rows{margin-top:18px;
 .h{display:flex;align-items:center;gap:14px}.h .n{flex:1;min-width:0;font-weight:600}.h .v{text-align:right;color:var(--dim)}
 .r.off .n,.r.off .v,.r.off .c{opacity:.5}.c{margin-top:10px;display:flex;gap:10px;align-items:center}
 .c input[type=range]{flex:1;min-width:0;height:44px;accent-color:var(--on)}.c .b{min-width:48px}
-.i{font-size:14px;color:var(--dim);margin-top:6px;overflow-wrap:anywhere}.r .e{font-size:14px;margin-top:6px}
+.y{font-size:14px;margin-top:6px}.i{font-size:14px;color:var(--dim);margin-top:6px;overflow-wrap:anywhere}.r .e{font-size:14px;margin-top:6px}
 .sw{appearance:none;flex:none;width:56px;height:32px;border-radius:16px;background:#6b6e76;margin:6px 0;position:relative;cursor:pointer}
 .sw::after{content:'';position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:12px;background:#fff;transition:left .15s}
 .sw:checked{background:var(--on)}.sw:checked::after{left:28px}
@@ -95,11 +95,12 @@ async function poll(){
 function ask(title,text,yes,run){$('qt').textContent=title;$('qx').textContent=text;$('qy').textContent=yes;$('qy').onclick=()=>{$('q').close();run()};$('q').showModal()}
 
 function row(it){
-  const r=el('div','r'),h=el('div','h'),n=el('span','n',it.title),v=el('span','v'),err=el('p','e'),c=el('div','c'),id='x'+rows.length;
+  const r=el('div','r'),h=el('div','h'),n=el('span','n',it.title),v=el('span','v'),err=el('p','e'),y=el('p','y'),c=el('div','c'),id='x'+rows.length;
   n.id=id;err.setAttribute('role','alert');h.append(n);r.append(h);
   const o={key:it.key,kind:it.kind,err,show(){}};
   const busy=()=>wait.has(it.key)||left[it.key];
-  const off=(d,...a)=>{r.classList.toggle('off',d);a.forEach(x=>x.disabled=d)};
+  y.id=id+'y';y.hidden=true;
+  const off=(d,...a)=>{r.classList.toggle('off',!!d);y.textContent=d||'';y.hidden=!d;a.forEach(x=>{x.disabled=!!d;d?x.setAttribute('aria-describedby',y.id):x.removeAttribute('aria-describedby')})};
   if(it.tv){h.append(v);r.append(el('p','i',it.tv))}
   else if(it.kind=='info'){const t=el('p','i');t.style.fontSize='16px';r.append(t);o.show=()=>t.textContent=info[it.key]||''}
   else if(it.kind=='toggle'){
@@ -116,6 +117,11 @@ function row(it){
     const i=el('input','f'),b=el('button','b','Save');i.inputMode='decimal';i.autocomplete='off';i.setAttribute('aria-labelledby',id);c.append(i,b);r.append(c);
     let edit=false;i.oninput=()=>edit=true;b.onclick=()=>{edit=false;set(it.key,i.value.trim())};i.onkeydown=e=>{if(e.key=='Enter')b.click()};
     o.show=()=>{const x=vals[it.key];if(!x||edit||busy()||err.textContent)return;i.value=x[0];off(x[2],i,b)}}
+  else if(it.kind=='text'){
+    const i=el('input','f'),b=el('button','b','Save');i.maxLength=128;i.autocapitalize='off';i.spellcheck=false;i.autocomplete=it.secret?'new-password':'off';
+    if(it.secret)i.type='password';i.setAttribute('aria-labelledby',id);c.append(i,b);r.append(c);
+    let edit=false;i.oninput=()=>edit=true;b.onclick=()=>{edit=false;set(it.key,i.value)};i.onkeydown=e=>{if(e.key=='Enter')b.click()};
+    o.show=()=>{const x=vals[it.key];if(!x||edit||busy()||err.textContent)return;i.value=x[0];i.placeholder=x[1];off(x[2],i,b)}}
   else if(it.kind=='number'){
     const wide=(it.max-it.min)/it.step>1000,i=el('input',wide?'f':''),a=el('button','b','\u2212'),b=el('button','b','+');let max=it.max,t=0;
     i.type=wide?'number':'range';i.min=it.min;i.max=max;i.step=it.step;i.setAttribute('aria-labelledby',id);
@@ -128,7 +134,8 @@ function row(it){
     i.oninput=later;a.onclick=()=>by(-1);b.onclick=()=>by(1);
     o.show=()=>{const x=vals[it.key];if(!x||busy())return;max=x[3];i.max=max;i.value=x[0];v.textContent=x[1];i.setAttribute('aria-valuetext',x[1]);off(x[2],i,a,b)}}
   else if(it.kind=='action'){
-    const b=el('button','b','Reset');h.append(b);b.onclick=()=>ask('Reset settings?','Every setting goes back to the value installed with the app, the WLED address too. The Web Panel and its PIN stay, the local API is turned off.','Reset',()=>set(it.key,1))}
+    const b=el('button','b','Reset');h.append(b);b.onclick=()=>ask('Reset settings?','Every setting goes back to the value installed with the app, the WLED address too. The Web Panel and its PIN stay, the local API and MQTT are turned off.','Reset',()=>set(it.key,1))}
+  r.append(y);
   if(it.help)r.append(el('p','i',it.help));
   r.append(err);rows.push(o);return r
 }

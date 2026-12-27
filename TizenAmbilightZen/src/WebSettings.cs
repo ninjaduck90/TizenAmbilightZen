@@ -82,6 +82,7 @@ namespace TizenAmbilight
                         d["unit"] = it.Unit; d["gap"] = it.MinNonZero;
                         if (it.ZeroLabel != null) d["zero"] = it.ZeroLabel;
                     }
+                    if (it.Secret) d["secret"] = true;
                     if (it.Kind == ItemKind.Choice) { d["choices"] = it.Choices; d["labels"] = it.ChoiceLabels; }
                     items.Add(d);
                 }
@@ -92,7 +93,7 @@ namespace TizenAmbilight
 
         string Rev(SettingsModel m) { return m.Revision + "/" + _testChanges; }
 
-        /// <summary>key: [value, text shown, has no effect now, maximum].</summary>
+        /// <summary>key: [value, text shown, why it has no effect now (null = it has), maximum].</summary>
         public string Values()
         {
             SettingsModel m = Model;
@@ -102,8 +103,9 @@ namespace TizenAmbilight
                 {
                     if (Hidden(it.Key) || TvOnly(it.Key) != null || it.Kind == ItemKind.Info || it.Kind == ItemKind.Action) continue;
                     object val = it.Kind == ItemKind.Toggle ? (object)m.GetToggle(it)
-                               : it.Kind == ItemKind.Number ? (object)m.Clamp(it, m.GetNumber(it)) : m.GetString(it);
-                    v[it.Key] = new object[] { val, m.Format(it), it.Dimmed != null && it.Dimmed(m), m.MaxOf(it) };
+                               : it.Kind == ItemKind.Number ? (object)m.Clamp(it, m.GetNumber(it))
+                               : it.Secret ? "" : m.GetString(it);        // a password never leaves the TV again
+                    v[it.Key] = new object[] { val, m.Format(it), m.BlockOf(it)?.ToString(), m.MaxOf(it) };
                 }
             return Json.ToJson(new Dictionary<string, object> { { "rev", Rev(m) }, { "values", v } });
         }
@@ -164,6 +166,10 @@ namespace TizenAmbilight
                         return "Enter an address in your home network, for example 192.168.1.50";
                     ok = m.SetString(it, value);
                     break;
+                case ItemKind.Text:
+                    if (!UserSettings.IsText(value)) return "At most " + UserSettings.MaxText + " characters, no space at the start or end";
+                    ok = m.SetString(it, value);
+                    break;
                 case ItemKind.Action:
                     if (key != "_reset") return "Unknown setting";
                     ok = m.Reset(true);
@@ -187,7 +193,7 @@ namespace TizenAmbilight
 
         // ================================================================ for WebApi
 
-        const string OutputKey = "outputEnabled";
+        public const string OutputKey = "outputEnabled";
 
         /// <summary>The Ambilight switch as stored.</summary>
         public bool OutputEnabled() { SettingsModel m = Model; return m.GetToggle(m.Find(OutputKey)); }
@@ -197,6 +203,123 @@ namespace TizenAmbilight
         public string SetOutput(bool on)
         {
             return OutputEnabled() == on ? null : Set(OutputKey, on ? "1" : "0");
+        }
+
+        // ================================================================ for MqttBridge
+
+        /// <summary>One setting as the broker sees it.</summary>
+        public sealed class MqttEntry
+        {
+            public SettingItem Item;
+            public string Name, Title;          // topic and id; the text in Home Assistant
+            public double Max;                  // now: the start position depends on the number of LEDs
+            public bool Style;                  // one of the few most people want
+        }
+
+        /// <summary>Everything that decides who gets in or where the light is sent stays with the TV and the panel.</summary>
+        static bool Access(SettingItem it)
+        {
+            return it.Kind == ItemKind.Ip || it.Kind == ItemKind.Pin || it.Kind == ItemKind.Text || it.Secret ||
+                   it.Key == SettingsModel.WebPanelKey || it.Key == SettingsModel.LocalApiKey ||
+                   it.Key.StartsWith("mqtt", StringComparison.Ordinal);
+        }
+
+        static bool OnMqtt(SettingItem it)
+        {
+            return (it.Kind == ItemKind.Toggle || it.Kind == ItemKind.Number || it.Kind == ItemKind.Choice) &&
+                   !Hidden(it.Key) && TvOnly(it.Key) == null && !Access(it);
+        }
+
+        static string MqttName(SettingItem it) { return it.Key.TrimStart('_'); }
+
+        /// <summary>Every setting that may be changed through the broker. A new one in the model appears by itself.</summary>
+        public List<MqttEntry> MqttItems()
+        {
+            SettingsModel m = Model;
+            var list = new List<MqttEntry>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var c in m.Categories)
+                foreach (var it in c.Items)
+                {
+                    if (!OnMqtt(it) || !seen.Add(it.Key)) continue;     // Edge Depth is on two pages
+                    string zero = it.ZeroLabel ?? (m.ZeroIsAuto(it) ? "Auto" : null);
+                    list.Add(new MqttEntry
+                    {
+                        Item = it, Name = MqttName(it), Max = m.MaxOf(it),
+                        Title = c.Title + ": " + it.Title + (it.Kind == ItemKind.Number && zero != null ? " (0 = " + zero + ")" : ""),
+                        Style = it.Key == "colourPreset" || it.Key == "videoPreset" || it.Key == "ppiPreset",
+                    });
+                }
+            return list;
+        }
+
+        public SettingItem MqttItem(string name)
+        {
+            foreach (var c in Model.Categories)
+                foreach (var it in c.Items)
+                    if (MqttName(it) == name && OnMqtt(it)) return it;
+            return null;
+        }
+
+        /// <summary>All values in one message, and which settings have no effect now.</summary>
+        public string MqttState()
+        {
+            SettingsModel m = Model;
+            var v = new Dictionary<string, object>();
+            var dim = new List<string>();
+            foreach (MqttEntry e in MqttItems())
+            {
+                SettingItem it = e.Item;
+                if (it.Kind == ItemKind.Toggle) v[e.Name] = m.GetToggle(it) ? 1 : 0;
+                else if (it.Kind == ItemKind.Number) v[e.Name] = m.Clamp(it, m.GetNumber(it));
+                else v[e.Name] = Array.IndexOf(it.Choices, m.GetString(it)) < 0 ? null : m.Format(it);
+                if (m.BlockOf(it) != null) dim.Add(e.Name);
+            }
+            v["dim"] = dim;
+            return Json.ToJson(v);
+        }
+
+        /// <summary>Store one value; choices go by the text shown. Automations repeat themselves: a value that is
+        /// already there is not written again. Returns null, or what is wrong with it.</summary>
+        public string MqttSet(string name, string value)
+        {
+            SettingItem it = MqttItem(name);
+            if (it == null) return "Unknown setting";
+            SettingsModel m = Model;
+            double d;
+            if (it.Kind == ItemKind.Choice)
+            {
+                int i = Array.IndexOf(it.ChoiceLabels, value);
+                if (i >= 0) value = it.Choices[i];
+                if (value == m.GetString(it)) return null;
+            }
+            else if (it.Kind == ItemKind.Toggle ? value == (m.GetToggle(it) ? "1" : "0")
+                     : double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out d) && Math.Abs(d - m.GetNumber(it)) < 1e-9) return null;
+            return Set(it.Key, value);
+        }
+
+        public bool IsTest(string name) { SettingItem it = MqttItem(name); return it != null && it.Transient; }
+
+        /// <summary>Changes whenever a value does.</summary>
+        public string Revision() { return Rev(Model); }
+
+        public bool PanelOn() { SettingsModel m = Model; return m.GetToggle(m.Find(SettingsModel.WebPanelKey)); }
+
+        /// <summary>The Status row's text for this state.</summary>
+        public string StatusLine(Dictionary<string, object> status)
+        {
+            SettingsModel m = Model;
+            m.Status = status;
+            m.StatusFresh = true;
+            return m.Format(m.Find("_status"));
+        }
+
+        /// <summary>Keep a running test pattern alive, or end it.</summary>
+        public void HoldTest(DateTime now, bool alive)
+        {
+            SettingsModel m = Model;
+            if (!alive && TestBeat(m) != null) ClearTests(m);
+            KeepBeat(m, now);
         }
 
         // ================================================================ test patterns

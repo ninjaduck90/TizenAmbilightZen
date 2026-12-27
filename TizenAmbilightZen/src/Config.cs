@@ -84,12 +84,12 @@ namespace TizenAmbilight
             public int WebPort;         // web panel and API share it
             public bool Api;            // local API (see WebApi.cs)
             public string ApiToken;     // never logged and never part of the telemetry
+            public bool Mqtt;           // MQTT (see MqttBridge.cs); off = no thread, no socket
+            public string MqttHost, MqttUser, MqttId;
+            public string MqttPassword; // never logged and never part of the telemetry
+            public int MqttPort;
             public string ControlUrl;   // live control channel; GET returns the token body
-            // ---- legacy file backend request ----
-            public int RequestWidth;
-            public int RequestHeight;
             // "video_plane" : secvideo_api_capture_video_main -> the VIDEO plane, in memory (no file)
-            // "file"        : the legacy dc_request_capture_to_file_sync PNG-file path
             // "ppi"         : the libvideoenhance ppi_ve_* hardware pixel sampler (forced; the plane also
             //                 falls back to it automatically on rc=-4)
             public string CaptureBackend;
@@ -105,8 +105,6 @@ namespace TizenAmbilight
             public int MenuFadeMs;             // fade-out when a film ends in an app menu (0 = hard off)
             public bool PpiNotReadyFallback;   // long rc=-1 right after video frames = protected video (seen on a 2025 S90H)
             public bool TestPattern;    // send the 4-edge colour test instead of the ambilight
-            public int CompressType;
-            public int JpegQuality;
 
             public bool HasWled { get { return !string.IsNullOrEmpty(WledIp); } }
 
@@ -136,10 +134,6 @@ namespace TizenAmbilight
                     { "stats_interval_s", (long)StatsIntervalSec },
                     { "power_state_url", PowerUrl },
                     { "capture_backend", CaptureBackend },
-                    { "request_width", (long)RequestWidth },
-                    { "request_height", (long)RequestHeight },
-                    { "compress_type", (long)CompressType },
-                    { "jpeg_quality", (long)JpegQuality },
                 };
             }
         }
@@ -554,6 +548,14 @@ namespace TizenAmbilight
             c.WebPin = PrefString("webPin", "");
             c.Api = PrefBool("apiEnabled", false);
             c.ApiToken = PrefString("apiToken", "");
+            c.Mqtt = PrefBool(global::TizenAmbilight.Settings.SettingsModel.MqttKey, false);
+            c.MqttHost = PrefString("mqttHost", "");
+            c.MqttUser = PrefString("mqttUser", "");
+            c.MqttPassword = PrefString("mqttPassword", "");
+            c.MqttId = PrefString("mqttId", "");
+            if (!UserSettings.IsMqttId(c.MqttId)) c.MqttId = "tv";
+            c.MqttPort = PrefInt("mqttPort", MqttBridge.DefaultPort);
+            if (c.MqttPort < 1 || c.MqttPort > 65535) c.MqttPort = MqttBridge.DefaultPort;
             c.WebPort = PrefInt("webPort", global::TizenAmbilight.WebPanel.DefaultPort);
             if (c.WebPort < 1024 || c.WebPort > 65535) c.WebPort = global::TizenAmbilight.WebPanel.DefaultPort;
 
@@ -563,8 +565,8 @@ namespace TizenAmbilight
             c.MapReverse = PrefInt("mapReverse", 0) != 0;
 
             c.CaptureBackend = PrefString("captureBackend", VideoPlaneCapture.BackendName);
-            if (c.CaptureBackend != VideoPlaneCapture.BackendName && c.CaptureBackend != "file" && c.CaptureBackend != PpiCapture.BackendName)
-                c.CaptureBackend = VideoPlaneCapture.BackendName;
+            // anything else is Video, also "file" (the screenshot path up to 1.4.0) in an old settings.json
+            if (c.CaptureBackend != PpiCapture.BackendName) c.CaptureBackend = VideoPlaneCapture.BackendName;
             // ppi_ve fallback tunables (only used while the plane is DRM-withheld, or with captureBackend "ppi").
             // pz: positions measured round the ring. More = finer picture, slower per-zone refresh.
             // ppiSettleMs: -1 = the settle time the TV reports (default); >=0 overrides it.
@@ -587,18 +589,6 @@ namespace TizenAmbilight
             c.ColourAreas = Math.Max(0, Math.Min(2, PrefInt("colourAreas", 0)));
             c.PpiColourAreas = Math.Max(0, Math.Min(1, PrefInt("ppiColourAreas", 0)));   // too few points for Dominant
             PpiCapture.DarkDetail = PrefInt("ppiDarkDetail", 0) != 0;   // Settings: Dark Detail   // streaming black-bar detection (Settings: Detect Black Bars)
-            c.RequestWidth = PrefInt("requestWidth", CaptureApi.RequestWidth);
-            if (c.RequestWidth < 16) c.RequestWidth = 16;
-            if (c.RequestWidth > 3840) c.RequestWidth = 3840;
-            c.RequestHeight = PrefInt("requestHeight", CaptureApi.RequestHeight);
-            if (c.RequestHeight < 16) c.RequestHeight = 16;
-            if (c.RequestHeight > 2160) c.RequestHeight = 2160;
-            c.CompressType = PrefInt("compressType", CaptureApi.CompressPng);
-            if (c.CompressType != CaptureApi.CompressPng && c.CompressType != CaptureApi.CompressJpeg)
-                c.CompressType = CaptureApi.CompressPng;
-            c.JpegQuality = PrefInt("jpegQuality", CaptureApi.JpegQuality);
-            if (c.JpegQuality < 1) c.JpegQuality = 1;
-            if (c.JpegQuality > 100) c.JpegQuality = 100;
             // Colour style preset: overrides the individual picture values; 0 = use them.
             c.ColourPreset = Math.Max(0, Math.Min(3, PrefInt("colourPreset", 0)));
             switch (c.ColourPreset)

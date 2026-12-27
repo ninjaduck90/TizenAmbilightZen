@@ -17,26 +17,19 @@ app or the service restarts. The startup log and every telemetry report record w
 
 ## Settings app on the TV
 
-Open **Ambilight Settings** from the TV's app list. It follows the TV's own settings menu: categories
+Open **TizenAmbilightZen Settings** from the TV's app list. It follows the TV's own settings menu: categories
 on the left, settings on the right, a short explanation at the bottom of the screen. Use the arrow
 keys to move, **OK** to change a setting, and **Back** to go back or close.
 
-| category | settings |
-|---|---|
-| General | Ambilight on/off (`outputEnabled`), service status, Picture Source (`captureBackend`) |
-| LED Strip | WLED IP Address (`wledIp`), Number of LEDs (`ledCount`), WLED Port (`wledPort`) |
-| LED Layout | Edge Colour Test, Top/Right/Bottom/Left LEDs (`ledsTop` ...), Start Position (`mapOffset`), Direction (`mapReverse`) |
-| Picture | Auto Brightness (`adaptiveGamma`), `gamma`, Colour (`saturation`), Response Speed (`alpha`), `hdr`, Dim Paused Picture (`staleMs`), Ignore Black Bars (`bars`), Update Rate (`targetFps`) |
-| Support | Sampler Points (`ppiZones`), Reset Settings, version |
+The pages and what every setting does: [Settings guide](settings-guide.md).
 
 * **Every change is saved at once.** Sliders save while you move them, so you can judge the strip
   live. The IP address is typed with the number keys or changed with Up/Down, and saved on OK.
 * **Edge Colour Test** turns the strip into top = red, right = green, bottom = blue, left = yellow while
-  the LED Layout page is open. It needs only the WLED IP address. Change the edge counts, Start Position
+  the LED Strip page is open. It needs only the WLED IP address. Change the edge counts, Start Position
   and Direction until each colour sits on its edge. Leaving the page or the app ends the test.
 * **Reset Settings** deletes `settings.json`, so the values from `config.json` apply again.
-* Settings the app does not show (white balance, `black`, `spatial`, ...) still come from
-  `config.json`.
+* Settings the app does not show (`gain`, `floor`, `punch`, ...) still come from `config.json`.
 * The app also starts the service, in case `on-boot` did not.
 
 ## config.json
@@ -111,7 +104,7 @@ your strip on that ring:
   corner of a 23 + 13 + 24 + 13 layout, it is `23 + 13 + 24 = 60`.
 * **`mapReverse`**: `1` if the strip runs counter-clockwise (seen from the front) from its first LED.
 
-To check the result, turn on **Edge Colour Test** on the Settings app's LED Layout page, or send
+To check the result, turn on **Edge Colour Test** on the Settings app's LED Strip page, or send
 `test=1` on the control channel. The strip then shows top = red, right = green, bottom = blue,
 left = yellow. Adjust Start Position and Direction in the app (stored at once), or `map=` and `rev=`
 live on the control channel and then copy the values into `config.json`.
@@ -146,9 +139,11 @@ zone count.
 | `saturation` | `1.0` | chroma scale; preserves hue (picture path) |
 | `ppiSaturation` / `ppiSpatial` | `1.0` / `0.5` | colour intensity and neighbour blend on the streaming (DRM sampler) path |
 | `whiteR` / `whiteG` / `whiteB` | `1` / `1` / `1` | per-channel white balance |
+| `colourPreset` / `yellowFix` | `0` / `0` | *Colour Style* (1 Natural, 2 Vivid, 3 Intense, 0 Custom) and *Yellow Correction*, see the [settings guide](settings-guide.md#colours-page) |
 | **Motion** | | |
 | `alpha` | `0.25` | EMA smoothing for small changes (lower = smoother) |
 | `alphaFast` / `alphaCut` | `0.75` / `18` | faster smoothing used when the frame delta exceeds `alphaCut` (scene cuts) |
+| `videoGlide` / `videoCut` / `videoCalm` | `1` / `40` / `3` | per-zone glide on the picture path (`0` = the older `alphaFast` smoothing), its scene-cut threshold and still-picture calm |
 | `spatial` | `0.50` | blend between neighbouring zones |
 | `punch` / `punchFrames` | `0.15` / `5` | brief brightness overshoot on a cut |
 | `floor` | `0` | minimum zone level. 0 keeps true blacks. Must exceed `black` to have any effect. |
@@ -166,11 +161,13 @@ zone count.
 | `statsIntervalSec` | `5` | telemetry interval |
 | `webPanel` / `webPin` / `webPort` | `0` / *(empty)* / `8790` | *Web Panel*: the settings in the browser at `http://<TV address>:8790`. Needs a PIN of six digits, written as text (`"012345"`); without one the port stays closed. See [SECURITY](../SECURITY.md). |
 | `apiEnabled` / `apiToken` | `0` / *(empty)* | *Home Assistant*: the local API on the same port as the web panel (`webPort`). The token has 16 to 64 letters, digits, `-` or `_`; without one the API stays closed. See the [guide](home-assistant.md). |
+| `mqttEnabled` / `mqttHost` / `mqttPort` / `mqttUser` / `mqttPassword` / `mqttId` | `0` / *(empty)* / `1883` / *(empty)* / *(empty)* / *(random)* | *MQTT*: every light setting in Home Assistant. The broker needs a private IPv4 address. Without a user name the TV logs in without one. See the [guide](mqtt.md). |
 | `zoneHexAll` | `0` | report every zone's colour in telemetry, not a 12-zone sample |
 | `powerStateUrl` | `http://127.0.0.1:8001/api/v2/` | the TV's own power-state API |
-| `captureBackend` | `video_plane` | `video_plane`, `file` (legacy screenshot path) or `ppi` (force the DRM-fallback sampler; normally it engages by itself, see [DRM fallback](how-it-works.md#drm-fallback)) |
+| `captureBackend` | `video_plane` | `video_plane` or `ppi` (force the DRM-fallback sampler; normally it engages by itself, see [DRM fallback](how-it-works.md#drm-fallback)) |
 | **DRM fallback** (only used while the plane is DRM-withheld, or with `captureBackend` `ppi`) | | |
 | `ppiPreset` / `videoPreset` | `2` / `0` | *Style* for streaming and for HDMI / PS5: 1 Calm, 2 Balanced, 3 Lively, 4 Responsive, 0 Custom (the single values). `videoPreset` also drives the sampler in Game Mode. |
+| `ppiAlpha` / `ppiCutAlpha` / `ppiAlphaCut` / `ppiDespike` / `ppiDeadband` / `ppiPunch` / `ppiGlide` | `0.12` / `0.25` / `60` / `1` / `3` / `0` / `1` | motion values for streaming, used when `ppiPreset` is `0`; see the [settings guide](settings-guide.md#streaming-page-protected-apps) |
 | `ppiZones` | `24` | spots measured round the screen edge, 4-73. More = finer picture, slower per-spot refresh (24 is about 4-5 Hz, 8 is about 12-15 Hz on the reference TV). Also in the Apps2Samsung form as an optional field. |
 | `ppiSettleMs` | `-1` | wait between arming a measure slot and reading it. `-1` (or `0` from the Settings app) = **Auto**: starts at the settle time your TV reports and only goes shorter after an on-TV test on a still picture passes; later checks add 1 ms on early reads, 2 ms when in doubt, and never lower it again. A fixed number turns Auto off. Not used in Game Mode (see `ppiGameSettleMs`). Background: [findings](findings-s90h.md#measure-wait-streaming). |
 | `ppiFocusMotion` | `0` | one of the two measure slots follows the spot that changes most (always on in Game Mode) |
@@ -180,7 +177,6 @@ zone count.
 | `ppiNotReadyFallback` | `0` | *Light in App Menus*. `0`: the strip goes dark after 1.5 s of `rc=-1` (app menus such as Netflix browse pages) while the sampler runs. `1`: long `rc=-1` right after video frames engages the sampler, so menus stay lit. |
 | `ppiGameSettleMs` | `0` | Game Mode wait (TV reports low input lag on every reading), 10-60 ms. `0` = **Auto**: the value measured for the model (S90H: 34 ms), else a safe 40 ms; a motion check adds 1-2 ms on early reads while playing. See [findings](findings-s90h.md#measure-wait-game-mode). |
 | `menuFadeMs` | `500` | fade-out when a film ends in an app menu (*Light in App Menus* off), 0-1000 ms. `0` = straight off. |
-| `requestWidth` / `requestHeight` / `compressType` / `jpegQuality` | `640` / `360` / `0` / `90` | legacy file backend only |
 
 `alpha` is applied **per frame**, not per unit of time, so its effective smoothing changes with the
 frame rate.
@@ -220,7 +216,7 @@ string-valued token is dropped silently. NaN and Infinity are rejected explicitl
 | `bars` / `brows` / `bthr` | 0/1 / 0/1 / 4–80 | black-bar detection |
 | `zs` / `fps` | 1–8 / 0–120 | zone stride, frame cap |
 | `cw` / `ch` | 64–960 / 64–540 | video-plane request size |
-| `backend` | 0/1/2 | 0 = video plane (automatic fallback on DRM), 1 = legacy file backend, 2 = independent hardware sampler (S95B primary source or forced fallback) |
+| `backend` | 0/2 | 0 = video plane (automatic fallback on DRM), 2 = independent hardware sampler (S95B primary source or forced fallback) |
 | `pz` / `psleep` / `ppibars` | 4-73 / -1-200 / 0/1 | Hardware sampler: spots measured, settle ms (-1 = TV-reported), crop spots to the picture when letterboxed |
 | `ppigrid` / `pfresh` | 1 / 1 or 2 | Hardware-sampler diagnostics, read-only: 32x18 thumbnail into telemetry; freshness test at several settle times |
 | `zhex` | 0/1 | report every zone in telemetry |

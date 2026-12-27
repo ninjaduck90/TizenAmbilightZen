@@ -62,6 +62,8 @@ picture. With the upstream build this looked restless on my TV:
     PIN you set on the TV. Changes apply at once, and test patterns can be started from the phone.
 14. **Home Assistant** (default off): a small local API with its own token to switch or pause the light and read
     its status, for example to share one strip with Hyperion. Guide: [docs/home-assistant.md](docs/home-assistant.md).
+15. **MQTT** (default off): the TV appears in Home Assistant by itself, with a control for every light setting.
+    Guide: [docs/mqtt.md](docs/mqtt.md).
 
 What every style and setting does: **[Settings guide](docs/settings-guide.md)**. What we measured on
 the TV and why the sampler works the way it does: **[Field findings](docs/findings-s90h.md)**.
