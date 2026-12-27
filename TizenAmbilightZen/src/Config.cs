@@ -57,6 +57,7 @@ namespace TizenAmbilight
             public double Floor;        // minimum zone level; 0 = true blacks
             // ---- stale content: a frozen picture must not hold the strip lit forever ----
             public double StaleMs;      // fade after the picture has not moved this long (0 = never)
+            public double StillOffMs;   // light off after the picture has not moved this long (0 = never), video plane only
             public double StaleLevel;   // dim factor to fade to (0.35 = 35%)
             // ---- colour handling ----
             public double Saturation;   // chroma expansion about neutral, applied before the matrix
@@ -497,6 +498,8 @@ namespace TizenAmbilight
             if (c.Floor > 255) c.Floor = 255;
             c.StaleMs = PrefDouble("staleMs", 6000);
             if (c.StaleMs < 0) c.StaleMs = 0;
+            c.StillOffMs = PrefDouble("stillOffMs", 120000);
+            if (c.StillOffMs < 0) c.StillOffMs = 0;
             c.StaleLevel = PrefDouble("staleLevel", 0.35);
             if (c.StaleLevel < 0) c.StaleLevel = 0;
             if (c.StaleLevel > 1.0) c.StaleLevel = 1.0;

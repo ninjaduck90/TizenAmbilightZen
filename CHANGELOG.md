@@ -4,6 +4,13 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [1.5.1] - 2026-12-27
+
+### Fixed
+- **The light stayed on during the TV's screensaver** when a film was paused. The LEDs now fade out once the picture has
+  not moved for 2 minutes, when Samsung OLED TVs start their screensaver, and come back when it moves. New setting
+  *Light Off on Still Picture* on the HDMI / PS5 page (`stillOffMs`, 0 = off). Not for consoles in Game Mode.
+
 ## [1.5.0] - 2026-12-27
 
 ### Added

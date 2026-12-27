@@ -61,6 +61,7 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `TizenAmbilightZen/src/PpiCapture.cs` | Independent hardware sampler: native loading, geometry, sampler thread, bar/freshness probes and telemetry. |
 | `TizenAmbilightZen/src/PpiBackend.cs` | Main-loop sampler initialization, DRM handover and content-signature helpers. |
 | `TizenAmbilightZen/src/SettleAuto.cs` | Auto Measure Wait: finds, stores and re-checks the sampler's wait. |
+| `TizenAmbilightZen/src/StillPicture.cs` | How long the plane's picture has been still, for *Light Off on Still Picture* (harness-tested). |
 | `TizenAmbilightZen/src/PlaneGate.cs` | When the plane's answers start the sampler, and when a picture after an app menu is held dark (harness-tested). |
 | `TizenAmbilightZen/src/ForegroundProbe.cs` | Read-only: which kind of app is in front. |
 | `TizenAmbilightZen/src/Glide.cs`, `ColourAreas.cs` | Per-zone glide; grouping of neighbouring areas (harness-tested). |

@@ -18,6 +18,33 @@ namespace DecoderSelfTest
         static int _fail;
         static int _pass;
 
+        /// <summary>Light Off on Still Picture: when a picture counts as still.</summary>
+        static void StillPictureTests()
+        {
+            var still = new StillPicture();
+            var pic = new byte[960 * 540];
+            for (int i = 0; i < pic.Length; i++) pic[i] = (byte)(16 + i % 200);
+            Check(still.Note(pic, 1000) == 0 && still.Note(pic, 121000) == 120000, "still picture: the time runs from its first frame", "");
+            var noisy = (byte[])pic.Clone();
+            for (int i = 0; i < noisy.Length; i++) noisy[i] = (byte)(noisy[i] + i % 5);
+            Check(still.Note(noisy, 131000) == 130000, "still picture: small noise does not count as movement", "");
+            var spot = (byte[])pic.Clone();
+            for (int y = 100; y < 140; y++) for (int x = 200; x < 240; x++) spot[y * 960 + x] = 255;
+            Check(still.Note(spot, 132000) == 0 && still.Note(spot, 133000) == 1000, "still picture: a moving detail starts the time again", "");
+            var slow = new byte[960 * 540]; still.Reset(); long longest = 0;
+            for (int s = 0; s < 200; s++)
+            {
+                for (int i = 0; i < slow.Length; i++) slow[i] = (byte)(20 + s);   // one step a second: never 10 at once
+                longest = Math.Max(longest, still.Note(slow, s * 1000L));
+            }
+            Check(longest <= 10000, "still picture: a slow fade is movement", longest + " ms");
+            still.Note(pic, 500000); still.Reset();
+            Check(still.Note(pic, 900000) == 0 && still.Note(null, 900000) == 0, "still picture: Reset starts again, no picture is not still", "");
+            var c = new ZoneColors(4); for (int i = 0; i < 4; i++) { c.R[i] = 255; c.G[i] = 200; c.B[i] = 90; }
+            byte[] off = WledOutput.BuildDrgbMapped(c, 2, 0.0, 1.5, 12, 0, false, 4);
+            Check(Array.FindIndex(off, 2, b => b != 0) < 0, "still picture: dimmed to 0 sends pure black", "");
+        }
+
         static void Check(bool ok, string what, string detail)
         {
             if (ok) { _pass++; Console.WriteLine("  PASS  " + what + (detail.Length > 0 ? "  [" + detail + "]" : "")); }
@@ -592,7 +619,7 @@ namespace DecoderSelfTest
                         string[] mustStay = { "outputEnabled", "captureBackend", "wledIp", "ledCount", "wledPort", "ledsTop", "ledsRight",
                             "ledsBottom", "ledsLeft", "mapOffset", "mapReverse", "colourPreset", "adaptiveGamma", "gamma", "saturation",
                             "yellowFix", "whiteR", "whiteG", "whiteB", "videoPreset", "alpha", "spatial", "black", "videoCalm", "videoCut",
-                            "hdr", "staleMs", "bandFrac", "bars", "targetFps", "ppiPreset", "ppiAlpha", "ppiDespike", "ppiDeadband",
+                            "hdr", "staleMs", "stillOffMs", "bandFrac", "bars", "targetFps", "ppiPreset", "ppiAlpha", "ppiDespike", "ppiDeadband",
                             "ppiPunch", "ppiCutAlpha", "ppiAlphaCut", "ppiFocusMotion", "ppiBars", "ppiDarkDetail", "ppiSettleMs",
                             "ppiSaturation", "ppiSpatial", "ppiZones", SettingsModel.TestKey, SettingsModel.SmoothTestKey };
                         string missing = "";
@@ -708,6 +735,7 @@ namespace DecoderSelfTest
                 Check(held < 0, "gate: a video already running at the start lights at once", held.ToString());
                 GateRun("-4:60 -1:0.7 0:3", out due, out held);
                 Check(held > 2.8, "gate: a preview just after a film ended is held", held.ToString());
+                StillPictureTests();
                 var g = new PlaneGate(); var t0 = new DateTime(2026, 1, 1);
                 g.Note(-1, t0); Check(g.MaxWaitMs(t0) == 500, "gate: slow polling in a menu", "");
                 g.Note(-4, t0.AddSeconds(5)); Check(g.MaxWaitMs(t0.AddSeconds(5)) == 100, "gate: quick polling while rc=-4 is confirmed", "");

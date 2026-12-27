@@ -19,7 +19,7 @@ updates and apply to the LED strip within about a second. The key in `code` is t
 | **Ambilight** | on/off, status, picture source, Restart Service |
 | **LED Strip** | WLED address, LED count, LEDs per edge, start position, direction, Edge Colour Test |
 | **Colours** | Colour Style, Yellow Correction, White Balance; advanced: brightness curve, Colour, Colour Blend, Black Level for both paths |
-| **HDMI / PS5** | Style, Colour Areas, Edge Depth, black bars, HDR, Dim Paused Picture; advanced: the single motion values |
+| **HDMI / PS5** | Style, Colour Areas, Edge Depth, black bars, HDR, Dim Paused Picture, Light Off on Still Picture; advanced: the single motion values |
 | **Streaming** | Style, Colour Areas, Light in App Menus, Detect Black Bars, Dark Detail, Measure Wait and its test; advanced: Focus on Motion, Sampler Points and the single motion values |
 | **Tests** | moving test patterns on the strip |
 | **Web Panel** | the settings in the browser: on/off, PIN, address |
@@ -84,6 +84,12 @@ Other TVs may need other values. Too low gives flicker or wrong colours: then se
 
 Other settings: **Ignore Black Bars** (`bars`), **HDR Picture** (`hdr`), **Dim Paused Picture**
 (`staleMs`), **Update Rate** (`targetFps`).
+
+**Light Off on Still Picture** (`stillOffMs`, 0-60 min, default 2, 0 = *Off*): the LEDs fade out when the whole picture
+has not moved for this long, and come back when it moves. Samsung OLED TVs start their screensaver after two
+minutes of a still picture, but the video plane keeps delivering the paused picture underneath. If you close the screensaver
+and stay on pause, the light stays off until the film goes on. Works for HDMI and for paused streaming apps, not
+while the hardware sampler measures (consoles in Game Mode).
 
 ## Streaming page (protected apps)
 

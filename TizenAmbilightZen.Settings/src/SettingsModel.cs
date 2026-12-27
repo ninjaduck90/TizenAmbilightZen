@@ -834,6 +834,13 @@ namespace TizenAmbilight.Settings
             });
             picture.Items.Add(new SettingItem
             {
+                Key = "stillOffMs", Title = "Light Off on Still Picture", Kind = ItemKind.Number, Min = 0, Max = 60, Default = 2,
+                Scale = 60000, Step = 1, BigStep = 5, Unit = "min", ZeroLabel = "Off",
+                Help = "Turns the LEDs off when the picture has not moved for this long, and on again when it moves. " +
+                       "2 min is when Samsung OLED TVs start their screensaver. Also for paused streaming apps; not for consoles in Game Mode."
+            });
+            picture.Items.Add(new SettingItem
+            {
                 Key = "bandFrac", Title = "Edge Depth", Kind = ItemKind.Number, Min = 3, Max = 30, Default = 8,
                 Scale = 0.01, Step = 1, BigStep = 5, Unit = "%",
                 Help = "How far into the picture each LED looks, as a share of the picture height (top/bottom) or width (sides). " +
@@ -1154,7 +1161,7 @@ namespace TizenAmbilight.Settings
                  new[] { "colourPreset", "yellowFix", "whiteR", "whiteG", "whiteB" },
                  new[] { "adaptiveGamma", "gamma", "saturation", "spatial", "black", "ppiSaturation", "ppiSpatial" });
             page("HDMI / PS5", "Consoles, set-top boxes and unprotected apps: the TV gives the whole picture.",
-                 new[] { "videoPreset", "colourAreas", "bandFrac", "bars", "hdr", "staleMs", "ppiGameSettleMs" },
+                 new[] { "videoPreset", "colourAreas", "bandFrac", "bars", "hdr", "staleMs", "stillOffMs", "ppiGameSettleMs" },
                  new[] { "alpha", "videoCut", "videoCalm", "targetFps" });
             page("Streaming", "Protected apps like Netflix and Disney+, and consoles in Game Mode on TVs that hide the picture there: the TV allows only a few measuring points.",
                  new[] { "ppiPreset", "ppiColourAreas", "ppiNotReadyFallback", "ppiBars", "ppiDarkDetail", "ppiSettleMs", "_settleRetest", "_settleInfo", "bandFrac" },

@@ -74,7 +74,7 @@ namespace TizenAmbilight
         public const string AppId = "dev.ninjaduck90.TizenAmbilightZen";
         // The app version, shown in the Settings app and reported in telemetry. It MUST equal "v" + the
         // version in both tizen-manifest.xml files (CI checks this). Upstream used build ids up to "v8".
-        public const string Version = "v1.5.0";
+        public const string Version = "v1.5.1";
 
         // ---- failure handling ----
         const int FailSleepMs = 200;                     // pause after a frame-less iteration
@@ -339,6 +339,8 @@ namespace TizenAmbilight
             int lastW = -1, lastH = -1;
             ZoneColors shaped = null;   // per-frame output copy; keeps the EMA state uncontaminated
             double staleDim = 1.0;      // ramped dim factor for frozen content
+            var still = new StillPicture();   // light off on a still picture (the TV's screensaver)
+            long stillMs = 0;
 
             while (true)
             {
@@ -348,6 +350,7 @@ namespace TizenAmbilight
                     if (Interlocked.Exchange(ref _settingsDirty, 0) == 1)
                     {
                         List<string> changed = ApplyUserSettings(cfg);
+                        if (changed.Count > 0) still.Reset();   // show the new value on a still picture too
                         if (changed.Count > 0)
                             L("TV settings applied: " + string.Join(", ", changed.ToArray()) + " (" + ConfigFile.UserSource + ")");
                         // A new WLED address must not keep showing the old address's send error: with the
@@ -387,6 +390,7 @@ namespace TizenAmbilight
                     // ---- switched off or paused by the API: no packets, no measuring, also in standby ----
                     if (Resting(cfg))
                     {
+                        still.Reset();
                         // As after standby, the plane decides again afterwards: a film is back in about a second,
                         // an app menu stays dark.
                         PpiCapture.Park();
@@ -406,6 +410,7 @@ namespace TizenAmbilight
                         // while it is off burns the very call budget the ON path needs. Skip
                         // the capture call ENTIRELY and sleep long.
                         st.PowerSkipped++;
+                        still.Reset();
                         // HOLD the black for the WHOLE standby, not just the on->off transition. The
                         // old code blanked once here and then slept in a loop without re-sending, so
                         // once WLED's timeout lapsed it flashed its own default ORANGE and stayed that
@@ -630,6 +635,7 @@ namespace TizenAmbilight
 
                     if (usePpi)
                     {
+                        still.Reset();   // the film runs: the next pause counts from its own start
                         _lastPpiUseUtc = DateTime.UtcNow;
                         if (!_wasPpi) { _ppiSinceUtc = DateTime.UtcNow; _wasPpi = true; }
                         SettleAutoStep(cfg, st, _ppiSinceUtc);   // Auto Measure Wait (Measure Wait = 0)
@@ -728,6 +734,8 @@ namespace TizenAmbilight
                     st.BackoffStep = 0;
                     NoteGoodFrame();
                     NoteContent(vr.Y, st);
+                    if (_uiAppOpen) still.Reset();   // colours are being set, often on a paused picture
+                    stillMs = still.Note(vr.Y, Environment.TickCount64);
 
                     // ---- adaptive tone curve ----------------------------------------------
                     // One strided histogram pass (~3.6k of 518k pixels, no sort) then an EMA toward
@@ -992,8 +1000,12 @@ namespace TizenAmbilight
                         double staleAge = (DateTime.UtcNow - st.LastContentChangeUtc).TotalMilliseconds;
                         if (staleAge > cfg.StaleMs) dimTarget = cfg.StaleLevel;
                     }
+                    // The TV's own screensaver covers the paused picture but the plane still delivers it.
+                    bool stillOff = !usePpi && cfg.StillOffMs > 0 && stillMs >= cfg.StillOffMs;
+                    if (stillOff) { dimTarget = 0.0; st.LastStatus = "still picture: light off"; }
                     double dimRamp = (dimTarget > staleDim) ? 0.35 : 0.06;   // snap back, ease down
                     staleDim += (dimTarget - staleDim) * dimRamp;
+                    if (stillOff && staleDim < 0.01) staleDim = 0.0;
 
                     // ---- AMBIENT FLOOR: never let the room go fully dark ----
                     if (cfg.Floor > 0) Colors.ApplyFloor(shaped, cfg.Floor);

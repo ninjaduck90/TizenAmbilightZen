@@ -186,7 +186,7 @@ namespace TizenAmbilight
         static byte[] Lut(double gain, double gamma, double black)
         {
             if (_lut != null && gain == _lutGain && gamma == _lutGamma && black == _lutBlack) return _lut;
-            if (gain <= 0) gain = 1.0;
+            if (!(gain >= 0)) gain = 1.0;   // 0 is black: the fade to off on a still picture ends there
             if (gamma <= 0) gamma = 1.0;
             if (black < 0) black = 0;
             if (black > 200) black = 200;
