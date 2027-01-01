@@ -110,19 +110,37 @@ namespace TizenAmbilight
             return ip == null ? "" : "http://" + ip + ":" + cfg.WebPort;
         }
 
-        /// <summary>The TV's address in the network the strip is in. Connecting a UDP socket only picks the
-        /// route; it sends nothing.</summary>
+        /// <summary>The TV's address in the network the strip is in.</summary>
         static string OwnAddress(string wledIp)
         {
-            try
-            {
-                using (var s = new Socket(AddressFamily.InterNetwork, SocketType.Dgram, ProtocolType.Udp))
+            IPAddress a = WledSearch.Route(wledIp);
+            return a == null ? null : a.ToString();
+        }
+
+        // ---------------------------------------------------------------- the WLED's address (see WledWatch)
+
+        static volatile WledWatch _watch;
+
+        static bool WledMissing { get { WledWatch w = _watch; return w != null && w.Missing; } }
+
+        /// <summary>I/O worker, once a second.</summary>
+        static void WatchStep(string beat)
+        {
+            if (_watch == null)
+                _watch = WledWatch.Start(new WledWatch.Options
                 {
-                    s.Connect(IPAddress.Parse(UserSettings.IsIPv4(wledIp) ? wledIp : "192.0.2.1"), 9);
-                    return ((IPEndPoint)s.LocalEndPoint).Address.ToString();
-                }
-            }
-            catch { return null; }
+                    Ip = () => _cfg.WledIp ?? "",
+                    Active = () => !_powerOff && _cfg.OutputEnabled && !_apiPaused,
+                    Store = ip =>
+                    {
+                        // settings.json, where the I/O worker sees it like a change in the Settings app
+                        var m = new TizenAmbilight.Settings.SettingsModel(LinkDir, System.IO.Path.Combine(LinkDir, UserSettings.DefaultsFileName));
+                        return m.SetString(m.Find("wledIp"), ip);
+                    },
+                    File = System.IO.Path.Combine(LinkDir, "wled-device.json"),
+                    Log = L,
+                });
+            if (beat != null && beat.StartsWith(UserSettings.HeartbeatFind, StringComparison.Ordinal)) _watch.Ask(beat);
         }
 
         // ---------------------------------------------------------------- MQTT (see MqttBridge)
@@ -180,6 +198,7 @@ namespace TizenAmbilight
                 { "settle_auto", SettleUiText() },
                 { "mqtt_state", MqttStateText },
                 { "last_stop", LastStopText },
+                { "wled_missing", WledMissing },
                 { "app_mb", _life == null ? -1L : _life.AppMb },
                 { "free_mb", _life == null ? -1L : _life.FreeMb },
             };

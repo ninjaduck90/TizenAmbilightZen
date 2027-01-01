@@ -96,8 +96,8 @@ details (compatibility, signing, all settings, troubleshooting) in the
 3. Install **both** `.tpk` files with [Apps2Samsung](https://github.com/Apps2Samsung/Apps2Samsung), which
    signs them for your TV (or sign and install them yourself with Tizen Studio). Use the same
    certificate for both, or the Settings app cannot reach the service.
-4. Open **TizenAmbilightZen Settings** on the TV. On the first start a **setup assistant** asks for the
-   WLED IP address, the LEDs per side, start and direction and a Streaming preset, then turns on the
+4. Open **TizenAmbilightZen Settings** on the TV. On the first start a **setup assistant** searches for
+   your WLED controller, asks for the LEDs per side, start and direction and a Streaming preset, then turns on the
    edge colour test. If the original TizenAmbilight is still installed (signed with the same
    certificate), it offers to **import** its settings instead.
 

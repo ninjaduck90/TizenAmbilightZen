@@ -35,6 +35,8 @@
     <Compile Include="../TizenAmbilightZen/src/WebPages.cs" />
     <Compile Include="../TizenAmbilightZen/src/WebApi.cs" />
     <Compile Include="../TizenAmbilightZen/src/WebSettings.cs" />
+    <Compile Include="../TizenAmbilightZen/src/WledSearch.cs" />
+    <Compile Include="../TizenAmbilightZen/src/WledWatch.cs" />
     <Compile Include="../TizenAmbilightZen/src/MqttClient.cs" />
     <Compile Include="../TizenAmbilightZen/src/MqttBridge.cs" />
     <Compile Include="../TizenAmbilightZen.Settings/src/SettingsModel.cs" />

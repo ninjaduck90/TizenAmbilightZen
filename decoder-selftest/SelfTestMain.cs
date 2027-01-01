@@ -562,6 +562,7 @@ namespace DecoderSelfTest
                           "keys written in sorted order", "");
                     Check(Directory.GetFiles(data, "*.tmp").Length == 0, "atomic write leaves no temp file", "");
 
+                    MdnsParse();
                     Check(UserSettings.IsIPv4("192.168.1.50") && UserSettings.IsIPv4("10.0.0.255"), "IPv4 accepted", "");
                     Check(!UserSettings.IsIPv4("256.1.1.1") && !UserSettings.IsIPv4("1.2.3") && !UserSettings.IsIPv4("01.2.3.4") &&
                           !UserSettings.IsIPv4("wled.local") && !UserSettings.IsIPv4("1.2.3.4 ") && !UserSettings.IsIPv4(""),
@@ -1304,6 +1305,47 @@ namespace DecoderSelfTest
                 lock (log) Check(!string.Join("", log).Contains("w0rt"), "mqtt: the password is never logged", "");
             }
             finally { if (b != null) b.Stop(); try { Directory.Delete(dir, true); } catch { } }
+        }
+
+        /// <summary>The WLED search reads answers from any device on the network.</summary>
+        static void MdnsParse()
+        {
+            byte[] q = WledSearch.Query(WledSearch.Service, true);
+            Check(WledSearch.Parse(q, q.Length, "10.0.0.2") == null, "mdns: a question is no answer", "");
+            var b = new List<byte>(q);
+            b[2] = 0x84; b[7] = 1; b[11] = 3;                                       // 1 answer, 3 additional
+            Action<int[], int, byte[]> rr = (name, type, data) =>
+            {
+                foreach (int x in name) b.Add((byte)x);
+                b.AddRange(new byte[] { 0, (byte)type, 0x80, 1, 0, 0, 0, 120, 0, (byte)data.Length });
+                b.AddRange(data);
+            };
+            int inst = b.Count + 12;
+            rr(new[] { 0xC0, 12 }, 12, new byte[] { 2, (byte)'t', (byte)'v', 0xC0, 12 });
+            int host = b.Count + 18;
+            rr(new[] { 0xC0, inst }, 33, new byte[] { 0, 0, 0, 0, 0, 80, 1, (byte)'h', 0 });
+            rr(new[] { 0xC0, host }, 1, new byte[] { 10, 0, 0, 9 });
+            rr(new[] { 0xC0, inst }, 16, System.Text.Encoding.ASCII.GetBytes("\x08mac=a1b2"));
+            byte[] m = b.ToArray();
+            var l = WledSearch.Parse(m, m.Length, "10.0.0.2");
+            Check(l != null && l.Count == 1 && l[0].Name == "tv" && l[0].Ip == "10.0.0.9" && l[0].Sender == "10.0.0.2" && l[0].Mac == "a1b2",
+                  "mdns: name, address and id are read", l == null || l.Count == 0 ? "nothing" : l[0].Name + " " + l[0].Ip + " " + l[0].Mac);
+            Func<string, string, int> near = (a, k) => WledSearch.Neighbours(System.Net.IPAddress.Parse(a), System.Net.IPAddress.Parse(k)).Count;
+            Check(near("192.168.1.20", "255.255.255.0") == 253 && near("172.20.10.3", "255.255.255.240") == 13 && near("10.1.2.3", "255.0.0.0") == 253 &&
+                  near("8.8.8.8", "255.255.255.0") == 0, "search: only the own home network is asked", "");
+            var w = WledSearch.Info("HTTP/1.1 200 OK\r\n\r\n{\"ver\":\"0.15.0\",\"leds\":{\"count\":68},\"name\":\"TV\",\"udpport\":21324,\"brand\":\"WLED\",\"mac\":\"a1b2\"}", "10.0.0.9");
+            Check(w != null && w.Name == "TV" && w.Mac == "a1b2" && WledSearch.Info("<html>router \"ver\"</html>", "x") == null &&
+                  WledSearch.Info("{\"ver\":\"1\",\"name\":\"x\"}", "x") == null, "search: WLED is told from other devices", "");
+            string bad = null;
+            var rnd = new Random(5);
+            for (int i = 0; i < 20000 && bad == null; i++)
+            {
+                var c = (byte[])m.Clone();
+                for (int k = rnd.Next(1, 5); k > 0; k--) c[rnd.Next(4, c.Length)] = (byte)rnd.Next(256);
+                try { WledSearch.Parse(c, rnd.Next(c.Length + 1), "x"); }
+                catch (Exception e) { bad = e.GetType().Name; }
+            }
+            Check(bad == null, "mdns: broken answers do no harm", bad ?? "");
         }
     }
 }

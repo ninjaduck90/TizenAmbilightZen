@@ -197,6 +197,14 @@ every 120 ms.
 WLED IP address, port and LED count; LEDs per edge, **Start Position** and **Direction**. The **Edge
 Colour Test** lights the top red, right green, bottom blue and left yellow to check the layout.
 
+**Search for WLED** lists the controllers in your network; OK takes one over. If yours is missing, check that it is
+switched on, or type its address under *WLED IP Address*. A strip in another network (an IoT network, for example) shows up
+when the router passes mDNS on.
+
+If the WLED gets a new address later, the app finds the same controller again, usually within two minutes. While it is
+looking, *Status* on the Ambilight page says so. It never switches to a different WLED, unless that one sits at the
+stored address and the old one is gone.
+
 ## Web Panel page
 
 Opens these settings in the browser of a phone or PC in the same network. Changes apply at once; both

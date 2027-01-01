@@ -692,6 +692,119 @@ namespace TizenAmbilight.Settings
         public override bool Key(string key) { return key != KeyNames.Back && key != KeyNames.Ok; }
     }
 
+    /// <summary>The WLEDs in the network, to pick one. The service searches (it has the network privilege), this shows
+    /// its list as it grows. Below it a new search and, in the setup assistant only, the address by hand: on the LED Strip
+    /// page that has its own row right above.</summary>
+    sealed class FindPopup : Popup
+    {
+        const int MaxFound = 6;
+        const float RowH = 84, RowY = 190;
+        static long _last;
+
+        readonly SettingsModel _m;
+        readonly SettingItem _it;
+        readonly Action _picked, _search;
+        readonly bool _assistant;
+        readonly TextLabel _info;
+        readonly View _hl;
+        readonly TextLabel[] _rows = new TextLabel[MaxFound + 2];
+        readonly System.Collections.Generic.List<string[]> _found = new System.Collections.Generic.List<string[]>();
+        int _sel;
+        bool _moved;
+
+        /// <summary>New for each search, so an old result is never shown for a new one.</summary>
+        public string Beat { get; private set; }
+        /// <summary>Closed with "Enter the Address by Hand".</summary>
+        public bool ByHand { get; private set; }
+
+        public FindPopup(SettingsModel m, SettingItem it, Action picked, Action search, bool assistant) : base("Search for WLED", RowY + (MaxFound + 2) * RowH + 90)
+        {
+            _m = m; _it = it; _picked = picked; _search = search; _assistant = assistant;
+            _info = Theme.Label("", 26, Theme.TextSecondary, 60, 96, W - 120, 84);
+            _info.MultiLine = true;
+            _info.Ellipsis = false;
+            _info.VerticalAlignment = VerticalAlignment.Top;
+            Panel.Add(_info);
+            _hl = Theme.Box(40, RowY, W - 80, RowH - 8, Theme.Focus, 14);
+            Panel.Add(_hl);
+            for (int i = 0; i < _rows.Length; i++)
+            {
+                _rows[i] = Theme.Label("", 30, Theme.TextPrimary, 80, RowY + i * RowH, W - 160, RowH - 8);
+                Panel.Add(_rows[i]);
+            }
+            Hint("Up/Down: choose     OK: use it     Back: cancel");
+            NewSearch();
+        }
+
+        void NewSearch()
+        {
+            _last = Math.Max(_last + 1, DateTime.UtcNow.Ticks);
+            Beat = UserSettings.HeartbeatFind + _last;
+            _found.Clear();
+            _sel = 0;
+            _moved = false;
+            _info.Text = "Searching your network, about 10 s...";
+            Render();
+        }
+
+        public void Update(bool serviceRuns, System.Collections.Generic.Dictionary<string, object> status)
+        {
+            if (!serviceRuns) { _info.Text = "Waiting for the Ambilight service..."; return; }
+            object o;
+            string s = status.TryGetValue("wled_found", out o) ? o as string : null;
+            string[] l = (s ?? "").Split('\n');
+            if (l.Length < 2 || l[0] != Beat) { _info.Text = "Searching your network, about 10 s..."; return; }
+            string on = _sel < _found.Count ? _found[_sel][1] : null;
+            int action = _sel - _found.Count;
+            _found.Clear();
+            for (int i = 2; i < l.Length && _found.Count < MaxFound; i++)
+            {
+                string[] d = l[i].Split('\t');
+                if (d.Length == 3 && UserSettings.IsIPv4(d[1])) _found.Add(d);
+            }
+            // the list grows under the cursor: stay on the same row, or start on the first WLED
+            _sel = !_moved ? 0 : on != null ? Math.Max(0, _found.FindIndex(d => d[1] == on)) : _found.Count + action;
+            bool done = l[1] == "done";
+            _info.Text = !done ? "Searching your network, about 10 s..."
+                       : _found.Count > 0 ? "Choose your controller. The app finds it again when its address changes."
+                       : "No WLED found. Is it switched on and in the same network as the TV?" +
+                         (_assistant ? "" : " You can also type its address under WLED IP Address.");
+            Render();
+        }
+
+        void Render()
+        {
+            string used = _m.GetString(_it);
+            for (int i = 0; i < _rows.Length; i++)
+            {
+                int a = i - _found.Count + (_assistant ? 0 : 1);        // 0 = by hand, 1 = search again
+                _rows[i].Text = i < _found.Count ? _found[i][0] + "   " + _found[i][1] + (_found[i][1] == used ? "   (in use)" : "") + (_found[i][2] == "1" ? "" : "   (no answer)")
+                              : a == 0 ? "Enter the Address by Hand" : a == 1 ? "Search Again" : "";
+                _rows[i].TextColor = Theme.Hex(i == _sel ? Theme.TextOnFocus : Theme.TextPrimary);
+            }
+            _hl.PositionY = Theme.S(RowY + _sel * RowH);
+        }
+
+        public override bool Key(string key)
+        {
+            switch (key)
+            {
+                case KeyNames.Up: _moved = true; if (_sel > 0) _sel--; Render(); return true;
+                case KeyNames.Down: _moved = true; if (_sel < _found.Count + (_assistant ? 1 : 0)) _sel++; Render(); return true;
+                case KeyNames.Back: return false;
+                case KeyNames.Ok:
+                    if (_assistant && _sel == _found.Count) { ByHand = true; return false; }
+                    if (_sel >= _found.Count) { NewSearch(); _search(); return true; }
+                    string ip = _found[_sel][1];
+                    if (ip == _m.GetString(_it)) return false;
+                    if (!_m.SetString(_it, ip)) { _info.Text = "Could not save: " + (_m.SaveError ?? "invalid address"); return true; }
+                    _picked();
+                    return false;
+            }
+            return true;
+        }
+    }
+
     /// <summary>Confirmation dialog with two buttons, the destructive one first as on the TV.</summary>
     sealed class ConfirmPopup : Popup
     {

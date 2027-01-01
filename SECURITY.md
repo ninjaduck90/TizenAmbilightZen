@@ -24,10 +24,14 @@ trade-off, and it is the single most important thing to understand about it:
 | Web panel (TCP 8790, **off by default**) | shows and changes the settings over plain HTTP, six-digit PIN | home network addresses only (private IPv4 ranges), and only while it is on |
 | Local API (TCP 8790, **off by default**) | switches and pauses the light, reads its status, over plain HTTP with a 128-bit random token | home network addresses only, and only while it is on |
 | MQTT (**off by default**) | outgoing connection to a broker in the home network, plain TCP, user name and password | whoever may write to that broker can change the light settings |
+| WLED search | mDNS question to the home network and an HTTP GET of `/json/info` to its addresses (also the stored WLED address's network), private IPv4 ranges only | only when you search, or when the known WLED stops answering |
+| WLED check | TCP connection to the stored WLED once a minute, `/json/info` every ten minutes | the stored WLED only |
 | TV local API (`127.0.0.1:8001`) | polled for power state | the app only (loopback) |
 
+A found WLED is recognised by its MAC address, which a device in your network could imitate to receive the light data.
+
 Out of the box the app sends nothing anywhere: `wledIp`, `controlUrl` and `probeEndpoint` are empty
-until you set them, and the app opens no listening socket on the TV unless you turn the web panel or the local API on.
+until you set them (the setup assistant searches for a WLED once you start it), and the app opens no listening socket on the TV unless you turn the web panel or the local API on.
 
 The web panel speaks plain HTTP: someone who can record traffic in your network can read the PIN. Use a
 PIN you use nowhere else, and never forward the port. The panel can also be reachable while the TV is in standby (seen on the S90H). The PIN is stored as text in `settings.json` on

@@ -622,7 +622,7 @@ namespace TizenAmbilight.Settings
             bool wled = Status.TryGetValue("wled_configured", out o) && o is bool && (bool)o;
             bool on = Status.TryGetValue("output_enabled", out o) && o is bool && (bool)o;
             string power = Status.TryGetValue("power", out o) ? o as string ?? "" : "";
-            if (!wled) return "Running. Set the WLED IP address to start.";
+            if (!wled) return "Running. Search for your WLED on the LED Strip page to start.";
             if (!on) return "Running. LEDs turned off.";
             if (Status.TryGetValue("paused", out o) && o is bool && (bool)o)
                 return "Paused by Home Assistant or a script. Restart Service ends the pause.";
@@ -634,6 +634,8 @@ namespace TizenAmbilight.Settings
             string saved = ipItem != null ? GetString(ipItem) : null;
             if (used != null && !string.IsNullOrEmpty(saved) && used != saved)
                 return "Applying the new WLED address " + saved + "...";
+            if (Status.TryGetValue("wled_missing", out o) && o is bool && (bool)o)
+                return "WLED does not answer at " + used + ". Looking for it in your network...";
             string err = Status.TryGetValue("send_error", out o) ? o as string ?? "" : "";
             if (err.Length > 0)
                 return "Cannot reach WLED" + (string.IsNullOrEmpty(used) ? "" : " at " + used) + ": " + err;
@@ -685,7 +687,13 @@ namespace TizenAmbilight.Settings
             strip.Items.Add(new SettingItem
             {
                 Key = "wledIp", Title = "WLED IP Address", Kind = ItemKind.Ip,
-                Help = "The IPv4 address of your WLED controller, as shown in the WLED app (for example 192.168.1.50)."
+                Help = "The IPv4 address of your WLED controller, as shown in the WLED app (for example 192.168.1.50). " +
+                       "If it changes later, the app finds the same controller again by itself."
+            });
+            strip.Items.Add(new SettingItem
+            {
+                Key = "_wledFind", Title = "Search for WLED", Kind = ItemKind.Action,
+                Help = "Lists the WLED controllers in your network, so you can pick yours. Takes about 10 s."
             });
             strip.Items.Add(new SettingItem
             {
@@ -1168,7 +1176,7 @@ namespace TizenAmbilight.Settings
             page("Ambilight", "Switch the light on or off and see what it is doing.",
                  new[] { "outputEnabled", "_status", "captureBackend", "_restart", "_lastStop" }, null);
             page("LED Strip", "Your WLED controller and how the LEDs run round the screen. Use the Edge Colour Test to line them up.",
-                 new[] { "wledIp", "ledCount", "ledsTop", "ledsRight", "ledsBottom", "ledsLeft", "mapOffset", "mapReverse", "_layout", TestKey },
+                 new[] { "wledIp", "_wledFind", "ledCount", "ledsTop", "ledsRight", "ledsBottom", "ledsLeft", "mapOffset", "mapReverse", "_layout", TestKey },
                  new[] { "wledPort" });
             page("Colours", "How the colours look, for every source: HDMI, the PS5 and streaming.",
                  new[] { "colourPreset", "yellowFix", "whiteR", "whiteG", "whiteB" },

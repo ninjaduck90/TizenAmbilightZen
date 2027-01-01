@@ -103,7 +103,7 @@ namespace TizenAmbilight.Settings
                 {
                     GoTo("wledIp");
                     Open(new ConfirmPopup("Welcome to TizenAmbilightZen",
-                        "No LED strip is set up yet. The setup assistant asks for your WLED controller's IP address, " +
+                        "No LED strip is set up yet. The setup assistant looks for your WLED controller, then asks for " +
                         "the LEDs per side, where the strip starts and its direction. Every step can be changed later.",
                         "Start", QueueWizard, true));
                 }
@@ -142,7 +142,7 @@ namespace TizenAmbilight.Settings
                 GoTo(k);
                 switch (it.Kind)
                 {
-                    case ItemKind.Ip: Open(new IpPopup(_model, it, () => { Changed(); RestartService(); })); break;
+                    case ItemKind.Ip: OpenSearch(true); break;
                     case ItemKind.Number: Open(new NumberPopup(_model, it, Changed)); break;
                     case ItemKind.Choice: Open(new ChoicePopup(_model, it, Changed)); break;
                 }
@@ -416,6 +416,11 @@ namespace TizenAmbilight.Settings
                         Heartbeat();
                         break;
                     }
+                    if (it.Key == "_wledFind")
+                    {
+                        OpenSearch(false);
+                        break;
+                    }
                     if (it.Key == "_apiNewToken")
                     {
                         if (_model.GetToggle(_model.Find(SettingsModel.LocalApiKey)))
@@ -462,6 +467,13 @@ namespace TizenAmbilight.Settings
             }
         }
 
+        /// <summary>The list of WLEDs found. In the setup assistant the address can be typed from there too.</summary>
+        void OpenSearch(bool assistant)
+        {
+            Open(new FindPopup(_model, _model.Find("wledIp"), () => { Changed(); RestartService(); }, Heartbeat, assistant));
+            Heartbeat();
+        }
+
         void Open(Popup p)
         {
             _popup = p;
@@ -477,6 +489,12 @@ namespace TizenAmbilight.Settings
             p.Root.Unparent();
             p.Root.Dispose();
             Refresh();
+            var fp = p as FindPopup;
+            if (fp != null && fp.ByHand)
+            {
+                Open(new IpPopup(_model, _model.Find("wledIp"), () => { Changed(); RestartService(); }));
+                return;                         // the assistant goes on after that one
+            }
             NextWizardStep();
         }
 
@@ -498,6 +516,8 @@ namespace TizenAmbilight.Settings
             if (_model.StatusFresh) _model.Status = UserSettings.Read(status);
             var stp = _popup as SettleTestPopup;
             if (stp != null) stp.Update(_model.StatusFresh ? _model.SettleText() : "Waiting for the Ambilight service...");
+            var fp = _popup as FindPopup;
+            if (fp != null) fp.Update(_model.StatusFresh, _model.Status);
             _model.ServiceError = _model.StatusFresh ? null : ReadServiceError();
             Refresh();
         }
@@ -530,6 +550,8 @@ namespace TizenAmbilight.Settings
             if (SmoothTestRunning())
                 beat = UserSettings.HeartbeatSmooth + _model.GetString(_model.Find(SettingsModel.SmoothTestKey));
             if (_popup is SettleTestPopup) beat = UserSettings.HeartbeatSettle;   // the test picture is showing
+            var fp = _popup as FindPopup;
+            if (fp != null) beat = fp.Beat;
             try
             {
                 UserSettings.WriteText(Path.Combine(_dataDir, UserSettings.HeartbeatFileName), beat);

@@ -297,6 +297,7 @@ namespace TizenAmbilight
                         if (sig != settingsSig) { settingsSig = sig; Interlocked.Exchange(ref _settingsDirty, 1); }
                         string beat = UserSettings.ReadHeartbeat(HeartbeatPath, DateTime.UtcNow);
                         _uiAppOpen = beat != null;
+                        WatchStep(beat);
                         if ((beat == null || beat == UserSettings.HeartbeatOpen) && _web != null) beat = _webSettings.Beat(DateTime.UtcNow) ?? beat;
                         if ((beat == null || beat == UserSettings.HeartbeatOpen) && _mqtt != null) beat = _mqtt.Beat(DateTime.UtcNow) ?? beat;
                         _uiHeartbeat = beat;

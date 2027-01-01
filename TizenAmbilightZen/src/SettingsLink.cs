@@ -254,6 +254,8 @@ namespace TizenAmbilight
                 { "web_error", _webError },
                 { "mqtt_state", MqttStateText },
                 { "last_stop", LastStopText },
+                { "wled_missing", WledMissing },
+                { "wled_found", _watch == null ? "" : _watch.List },
             };
             try { UserSettings.Write(StatusPath, d); _statusErrLogged = false; }
             catch (Exception e)

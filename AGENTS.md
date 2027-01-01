@@ -76,6 +76,8 @@ CI: `.gitlab-ci.yml` (lint job + one .NET build-and-test job; runs on the linked
 | `TizenAmbilightZen/src/WebApi.cs` | Local API for Home Assistant (`/api/...`, bearer token) on the web panel's thread. Public interface, documented in `docs/home-assistant.md`: keep names and answers stable. |
 | `TizenAmbilightZen/src/MqttClient.cs` | Minimal first-party MQTT 3.1.1 client (QoS 0, blocking, one thread). |
 | `TizenAmbilightZen/src/MqttBridge.cs` | Optional MQTT connection with Home Assistant discovery; its settings come from `WebSettings.MqttItems`, so a new light setting appears by itself and an access setting must be kept out in `WebSettings.Access`. Topics and ids are documented in `docs/mqtt.md`: keep them stable. |
+| `TizenAmbilightZen/src/WledSearch.cs` | Finds WLEDs: mDNS (own small parser) and `/json/info` on the addresses of the home network. No Tizen deps. |
+| `TizenAmbilightZen/src/WledWatch.cs` | One low-priority thread: remembers the WLED's id, finds it again at a new address, runs the Settings app's search (heartbeat `find:<n>`, list in `status.json`). |
 | `TizenAmbilightZen/src/WebLink.cs` | Starts and stops MQTT and the web panel from the I/O worker and builds its status JSON. Nothing here runs on the render loop. |
 | `TizenAmbilightZen.Settings/` | On-TV NUI settings app (`dotnet-nui`, package and appid `dev.ninjaduck90.TizenAmbilightZenSettings`), its own TPK (Pitfall 20). `SettingsModel.cs` (menu, values, persistence; harness-tested), `Ui.cs` (theme, rows, popups), `SettingsApp.cs` (screen, keys, heartbeat, launches the service). |
 | `TizenAmbilightZen/src/Json.cs` | Minimal first-party JSON writer for telemetry. |

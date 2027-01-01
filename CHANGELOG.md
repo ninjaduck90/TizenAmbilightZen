@@ -4,6 +4,18 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 versions follow the TPK manifest version. `Ambilight.Version` (reported in telemetry) is the build
 identifier.
 
+## [1.6.0] - 2027-01-01
+
+### Added
+- **Search for WLED** (LED Strip page and setup assistant): lists the WLED controllers in the network to pick from, by mDNS
+  and by asking the addresses of the home network. The address can still be entered by hand.
+- **A WLED with a new address is found again by itself**, for example after a router change or on a phone hotspot. The app
+  remembers the controller's id (its MAC address, in `wled-device.json`), looks for exactly that one when it stops
+  answering, and stores the new address. This also works for an address entered by hand.
+
+The search was tested on a Samsung S90H with the WLED in another network than the TV. Finding a WLED again at a new
+address was tested on a simulated TV only.
+
 ## [1.5.3] - 2026-12-27
 
 There is no 1.5.2: that number was a test build.

@@ -119,7 +119,7 @@ zone count.
 | key | default | meaning |
 |---|---|---|
 | **Strip** | | |
-| `wledIp` | *(empty)* | WLED controller IPv4 address. **Empty means nothing is sent.** |
+| `wledIp` | *(empty)* | WLED controller IPv4 address. **Empty means nothing is sent.** Updated in `settings.json` when the same WLED is found at a new address. |
 | `wledPort` | `21324` | WLED UDP realtime port |
 | `wledTimeout` | `1` | seconds WLED stays in live mode after the last frame (DRGB timeout byte) |
 | `ledCount` | `73` | LEDs on the strip, max 490 (one DRGB datagram). Set this. |

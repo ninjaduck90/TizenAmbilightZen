@@ -50,6 +50,7 @@ namespace TizenAmbilight
                 case "_restart": return "Only on the TV: the service cannot start itself again.";
                 case "_apiNewToken": return "Only on the TV.";
                 case "_import": return "Only on the TV.";
+                case "_wledFind": return "Only on the TV.";
                 case SettingsModel.WebPinKey: return "Shown and changed only on the TV.";
             }
             return null;
